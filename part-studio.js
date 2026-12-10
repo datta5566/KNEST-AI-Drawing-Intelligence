@@ -170,6 +170,7 @@ function model(){
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x0d1624);
  const camera=new THREE.PerspectiveCamera(38,1,1,12000);
  camera.position.set(2100,1550,2450);
+ camera.lookAt(0,0,0);
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
  renderer.setSize(Math.max(260,host.clientWidth),Math.max(260,host.clientHeight||300));
