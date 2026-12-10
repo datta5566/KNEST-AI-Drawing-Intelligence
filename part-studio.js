@@ -162,48 +162,45 @@ $("drawingFiles").onchange=async e=>{
 };
 function model(){
  const host=$("modelView");
- const W=185,H=65,L=2400;
- const rawW=Number(val("width"))||W, rawL=Number(val("length"))||L, rawH=Number(val("thickness"))||H;
- const escSvg=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;");
- // Isometric assembled concept based on the supplied drawing: one profile,
- // integrated stiffener, punched-hole pattern and end milling zones.
- // Exact cut geometry/depth remains subject to drawing-scale verification.
- const x0=130,y0=230,dx=400,dy=-115,dz=-80;
- const P=(x,y,z)=>[x0+x+z*.35,y0-y+z*.22];
- const poly=(pts,fill,stroke="#d6e4f1",sw=2)=>'<polygon points="'+pts.map(p=>p.join(",")).join(" ")+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linejoin="round"/>';
- const line=(a,b,color="#263b50",sw=2)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+sw+'" stroke-linecap="round"/>';
- const face=(x1,y1,x2,y2,z1,z2,fill)=>poly([P(x1,y1,z1),P(x2,y2,z1),P(x2,y2,z2),P(x1,y1,z2)],fill);
- const top=poly([P(0,H,0),P(W,H,0),P(W,H,L),P(0,H,L)],"#b9cde0");
- const side=poly([P(W,0,0),P(W,H,0),P(W,H,L),P(W,0,L)],"#577896");
- const bottom=poly([P(0,0,0),P(W,0,0),P(W,0,L),P(0,0,L)],"#7897b5");
- const front=poly([P(0,0,0),P(W,0,0),P(W,H,0),P(0,H,0)],"#dce8f2");
- // Profile opening and the stiffener represented as an integrated inner web.
- const opening=poly([P(15,12,0),P(W-15,12,0),P(W-15,H-12,0),P(15,H-12,0)],"#142235","#f4f8fc",2);
- const stiffener=poly([P(83,14,3),P(102,14,3),P(102,H-14,3),P(83,H-14,3)],"#e5ad56","#ffe0a5",2);
- const stiffWeb=poly([P(83,14,3),P(102,14,3),P(102,H-14,3),P(83,H-14,3)],"#e5ad56","#ffe0a5",2);
- let holes="";
- // Drawing callout shows repeated 50 mm pitch hole pattern; show a representative
- // aligned pattern along the part face, marked as provisional pending exact datum.
- [50,100,150].forEach(mm=>{
-   const q=P(W/2,H+1,mm/2400*L);
-   holes+='<ellipse cx="'+q[0]+'" cy="'+q[1]+'" rx="5" ry="3" fill="#101b2a" stroke="#f4f7fa" stroke-width="1.5"/>';
+ const width=Number(val("width"))||300, length=Number(val("length"))||2400, height=Number(val("thickness"))||50;
+ const escSvg=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+ // Isometric tray/panel-style engineering preview, matching the supplied KNEST reference image.
+ const ox=95,oy=285,sx=440,sy=235,depth=34;
+ const P=(u,v,z=0)=>[ox+u*sx+v*sy,oy-u*depth+v*depth-z];
+ const pts=a=>a.map(q=>q.map(n=>n.toFixed(1)).join(",")).join(" ");
+ const pg=(a,fill,stroke="#333",sw=1.6)=>'<polygon points="'+pts(a)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linejoin="round"/>';
+ const ln=(a,b,stroke="#333",sw=1.5)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linecap="round"/>';
+ const top=[P(0,0,0),P(1,0,0),P(1,1,0),P(0,1,0)];
+ const base=pg(top,"#e6e8eb","#333",2);
+ const side1=pg([P(0,1,0),P(1,1,0),P(1,1,depth),P(0,1,depth)],"#b9bdc2");
+ const side2=pg([P(1,0,0),P(1,1,0),P(1,1,depth),P(1,0,depth)],"#c7cbd0");
+ const rimTop=pg([P(0,0,0),P(1,0,0),P(1,.08,0),P(0,.08,0)],"#d9dde1");
+ const rimLeft=pg([P(0,0,0),P(.035,0,0),P(.035,1,0),P(0,1,0)],"#d0d4d8");
+ const rimRight=pg([P(.965,0,0),P(1,0,0),P(1,1,0),P(.965,1,0)],"#c4c9ce");
+ const rimBack=pg([P(0,.92,0),P(1,.92,0),P(1,1,0),P(0,1,0)],"#c6cbd0");
+ let ribs="";
+ [.22,.42,.62,.82].forEach(v=>{
+   ribs+=pg([P(.04,v-.018,2),P(.96,v-.018,2),P(.96,v+.018,2),P(.04,v+.018,2)],"#aeb4bb","#555",1.2);
+   ribs+=ln(P(.04,v,3),P(.96,v,3),"#f8f9fa",1);
  });
- const milling1=poly([P(0,0,0),P(W,0,0),P(W,H,0),P(0,H,0)],"none","#f2b84b",4);
- const milling2=poly([P(0,0,L-100),P(W,0,L-100),P(W,H,L-100),P(0,H,L-100)],"none","#f2b84b",4);
- host.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img" aria-label="Assembled 3D aluminium part preview" style="width:100%;height:100%;min-height:300px;display:block;background:#0d1624">'+
- '<defs><linearGradient id="asmMetal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e7f0f8"/><stop offset="1" stop-color="#7897b5"/></linearGradient></defs>'+
- poly([P(0,H,0),P(W,H,0),P(W,H,L),P(0,H,L)],"url(#asmMetal)")+
- side+bottom+
- // Hollow profile opening is shown at the near end; stiffener is inside and joined to the part.
- opening+stiffWeb+
- '<path d="M 130 230 L 530 115 L 530 195 L 130 310 Z" fill="none" stroke="#e9f1f8" stroke-width="1.5" opacity=".8"/>'+
- holes+
- '<path d="M 130 230 L 530 115" stroke="#f2b84b" stroke-width="5" stroke-linecap="round"/>'+
- '<path d="M 495 125 L 530 115 L 530 195" fill="none" stroke="#f2b84b" stroke-width="4"/>'+
- '<text x="360" y="345" fill="#eaf1f8" font-size="17" text-anchor="middle">ASSEMBLED PART · PROFILE + STIFFENER + HOLES + MILLING</text>'+
- '<text x="360" y="370" fill="#a9bdd2" font-size="14" text-anchor="middle">'+escSvg(rawW)+' × '+escSvg(rawH)+' mm  |  Length '+escSvg(rawL)+' mm</text>'+
- '<text x="360" y="397" fill="#e9b85e" font-size="12" text-anchor="middle">Concept preview from PDF — confirm hole datums, milling depth and stiffener fit before production use</text>'+
- '<g font-size="12" fill="#f4c36e"><text x="42" y="35">Gold: milling / stiffener details</text><text x="42" y="54" fill="#dce8f2">Light: main profile</text></g></svg>';
+ let holes="";
+ // Perimeter punched-hole rows, represented as small dark circles along the flange faces.
+ for(let i=0;i<13;i++){
+   const u=.055+i*.074;
+   const q=P(u,1,depth*.48);
+   holes+='<ellipse cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" rx="3.8" ry="2.8" fill="#30343a" stroke="#f5f5f5" stroke-width="1"/>';
+   const r=P(1,u,depth*.48);
+   holes+='<ellipse cx="'+r[0].toFixed(1)+'" cy="'+r[1].toFixed(1)+'" rx="3.8" ry="2.8" fill="#30343a" stroke="#f5f5f5" stroke-width="1"/>';
+ }
+ for(let i=0;i<6;i++){
+   const v=.08+i*.16, q=P(0,v,depth*.48);
+   holes+='<ellipse cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" rx="3.2" ry="2.4" fill="#30343a" stroke="#f5f5f5" stroke-width="1"/>';
+ }
+ const labels='<g font-family="Arial,sans-serif" fill="#555" font-size="12"><text x="360" y="395" text-anchor="middle">ISOMETRIC PANEL VIEW · PERIMETER FLANGES · CROSS STIFFENERS · PUNCHED HOLES</text><text x="360" y="414" text-anchor="middle">'+escSvg(width)+' × '+escSvg(length)+' × '+escSvg(height)+' mm (entered part dimensions)</text></g>';
+ host.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440" role="img" aria-label="Isometric aluminium formwork panel with perimeter flanges, punched holes and cross stiffeners" style="width:100%;height:100%;min-height:300px;display:block;background:#fff">'+
+ base+side1+side2+rimTop+rimLeft+rimRight+rimBack+ribs+holes+
+ '<g fill="none" stroke="#333" stroke-width="1.6"><path d="M '+P(0,0,0).join(" ")+' L '+P(1,0,0).join(" ")+' L '+P(1,1,0).join(" ")+' L '+P(0,1,0).join(" ")+' Z"/></g>'+
+ labels+'</svg>';
 }
 function render(){
  const p=data();
