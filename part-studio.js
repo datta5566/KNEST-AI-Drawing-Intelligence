@@ -63,6 +63,36 @@ function dxfDrawingSvg(entities){
   }).join("");
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+fmt(viewW)+' '+fmt(viewH)+'" style="width:100%;height:auto;max-height:390px" role="img" aria-label="DXF 2D drawing preview"><g fill="none" stroke="#9fc7ff" stroke-width="'+fmt(Math.max(viewW,viewH)*.002)+'" vector-effect="non-scaling-stroke">'+markup+'</g></svg><p>DXF 2D preview — supported entities only. Not a 3D model.</p>';
 }
+let pdfJsPromise=null;
+function loadPdfJs(){
+ if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+ if(!pdfJsPromise)pdfJsPromise=new Promise((resolve,reject)=>{
+  const s=document.createElement("script");
+  s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  s.onload=()=>{if(window.pdfjsLib){window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";resolve(window.pdfjsLib)}else reject(new Error("PDF viewer library did not initialize"))};
+  s.onerror=()=>reject(new Error("PDF viewer library could not load. Check internet connection and retry."));
+  document.head.appendChild(s);
+ });
+ return pdfJsPromise;
+}
+async function showPdfDrawing(bytes,url){
+ const box=$("sourcePreview");
+ box.innerHTML='<div id="pdfCanvasWrap" style="width:100%;text-align:center"><span>Rendering PDF drawing…</span></div><div class="preview-actions"><a href="'+url+'" target="_blank" rel="noopener">Open PDF separately</a><a href="'+url+'" download="drawing.pdf">Download PDF</a></div>';
+ try{
+  const pdfjs=await loadPdfJs();
+  const pdf=await pdfjs.getDocument({data:new Uint8Array(bytes)}).promise;
+  const page=await pdf.getPage(1);
+  const wrap=$("pdfCanvasWrap"),base=page.getViewport({scale:1}),available=Math.max(280,box.clientWidth-28),scale=Math.min(2.2,available/base.width),viewport=page.getViewport({scale});
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  canvas.setAttribute("aria-label","First page of uploaded PDF drawing");
+  wrap.innerHTML="";wrap.appendChild(canvas);
+  await page.render({canvasContext:ctx,viewport}).promise;
+  const note=document.createElement("p");note.textContent="PDF preview · Page 1 of "+pdf.numPages;wrap.appendChild(note);
+ }catch(err){
+  $("pdfCanvasWrap").innerHTML='<p style="color:#ffb0a8">PDF preview could not be rendered: '+esc(err.message)+'</p><p>Use “Open PDF separately” above to view the original drawing.</p>';
+ }
+}
 async function inspectFile(file,index){
   setFileStatus("READING","warn","Reading "+file.name+" locally…");
   const ext=file.name.split(".").pop().toLowerCase();
@@ -73,8 +103,8 @@ async function inspectFile(file,index){
   const isDxf=ext==="dxf";
   if(isPdf && ext==="pdf"){
     const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));fileUrls.push(url);
-    if(index===0) $("sourcePreview").innerHTML='<iframe title="Local PDF drawing preview" src="'+url+'"></iframe>';
-    return {name:file.name,status:"READY",detail:"PDF signature verified. Browser PDF preview available; dimensions are not auto-extracted."};
+    if(index===0) await showPdfDrawing(bytes,url);
+    return {name:file.name,status:"READY",detail:"PDF file read locally. First-page drawing preview is rendered in the workspace; dimensions are not auto-extracted."};
   }
   if(isImage){
     const mime=file.type || (ext==="png"?"image/png":"image/jpeg");
