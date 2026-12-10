@@ -182,7 +182,14 @@ function model(){
  const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(900,1300,1700);scene.add(light);
  const metal=new THREE.MeshStandardMaterial({color:0x9bb6d2,metalness:.72,roughness:.28});
  const dark=new THREE.MeshStandardMaterial({color:0x101a28,metalness:.25,roughness:.65});
- const beam=new THREE.Mesh(new THREE.BoxGeometry(width,height,length),metal);scene.add(beam);
+ const section=new THREE.Shape();
+ section.moveTo(-width/2,-height/2);section.lineTo(width/2,-height/2);section.lineTo(width/2,height/2);section.lineTo(-width/2,height/2);section.closePath();
+ const hollow=new THREE.Path();
+ hollow.moveTo(-innerW/2,-innerH/2);hollow.lineTo(-innerW/2,innerH/2);hollow.lineTo(innerW/2,innerH/2);hollow.lineTo(innerW/2,-innerH/2);hollow.closePath();
+ section.holes.push(hollow);
+ const beamGeo=new THREE.ExtrudeGeometry(section,{depth:length,bevelEnabled:false,curveSegments:24});
+ beamGeo.translate(0,0,-length/2);
+ const beam=new THREE.Mesh(beamGeo,metal);scene.add(beam);
  // Dark inset lines indicate the hollow profile opening at both ends.
  const innerW=width-2*wall,innerH=height-2*wall;
  const endMat=new THREE.MeshStandardMaterial({color:0x26384d,metalness:.4,roughness:.5});
