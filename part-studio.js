@@ -12,15 +12,56 @@ function clearPreviews(){
   $("sourcePreview").innerHTML="<span>Drawing preview will appear here.</span>";
   $("fileAnalysis").textContent="";
 }
-function dxfSummary(text){
-  const pairs=text.split(/\r?\n/), counts={};
-  for(let i=0;i<pairs.length-1;i++){
-    if(pairs[i].trim()==="0"){
-      const type=pairs[i+1].trim();
-      if(["LINE","LWPOLYLINE","POLYLINE","CIRCLE","ARC","ELLIPSE","SPLINE","INSERT","3DFACE","SOLID"].includes(type)) counts[type]=(counts[type]||0)+1;
+function dxfEntities(text){
+  const lines=text.split(/\r?\n/), pairs=[];
+  for(let i=0;i+1<lines.length;i+=2) pairs.push([lines[i].trim(),lines[i+1].trim()]);
+  const start=pairs.findIndex((p,i)=>p[0]==="2"&&p[1]==="ENTITIES");
+  if(start<0) return [];
+  const out=[]; let current=null;
+  for(let i=start+1;i<pairs.length;i++){
+    const [code,value]=pairs[i];
+    if(code==="0"){
+      if(current) out.push(current);
+      if(value==="ENDSEC") break;
+      current={type:value,values:[]};
+    } else if(current) current.values.push([code,value]);
+  }
+  if(current) out.push(current);
+  return out;
+}
+function dxfDrawingSvg(entities){
+  const shapes=[]; let coords=[];
+  const get=(e,code)=>e.values.filter(v=>v[0]===String(code)).map(v=>Number(v[1]));
+  const fmt=n=>Number(n.toFixed(3));
+  for(const e of entities){
+    if(e.type==="LINE"){
+      const x=get(e,10)[0],y=get(e,20)[0],x2=get(e,11)[0],y2=get(e,21)[0];
+      if([x,y,x2,y2].every(Number.isFinite)){shapes.push({kind:"line",pts:[[x,y],[x2,y2]]});coords.push([x,y],[x2,y2]);}
+    } else if(e.type==="LWPOLYLINE"){
+      const xs=get(e,10),ys=get(e,20),pts=xs.map((x,i)=>[x,ys[i]]).filter(p=>p.every(Number.isFinite));
+      if(pts.length>1){shapes.push({kind:"poly",pts,closed:(get(e,70)[0]||0)&1});coords.push(...pts);}
+    } else if(e.type==="CIRCLE"){
+      const x=get(e,10)[0],y=get(e,20)[0],r=get(e,40)[0];
+      if([x,y,r].every(Number.isFinite)&&r>0){shapes.push({kind:"circle",x,y,r});coords.push([x-r,y-r],[x+r,y+r]);}
+    } else if(e.type==="ARC"){
+      const x=get(e,10)[0],y=get(e,20)[0],r=get(e,40)[0],a=get(e,50)[0],b=get(e,51)[0];
+      if([x,y,r,a,b].every(Number.isFinite)&&r>0){
+        let sweep=(b-a+360)%360;if(!sweep)sweep=360;
+        const pts=[];for(let k=0;k<=Math.max(8,Math.ceil(sweep/8));k++){const t=(a+sweep*k/Math.max(8,Math.ceil(sweep/8)))*Math.PI/180;pts.push([x+r*Math.cos(t),y+r*Math.sin(t)]);}
+        shapes.push({kind:"poly",pts,closed:false});coords.push(...pts);
+      }
     }
   }
-  return counts;
+  if(!shapes.length)return '<div><b>DXF file opened</b><p>No supported 2D LINE, LWPOLYLINE, CIRCLE or ARC entities were found to draw.</p></div>';
+  const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const w=Math.max(maxX-minX,1),h=Math.max(maxY-minY,1),pad=Math.max(w,h)*.06,viewW=w+2*pad,viewH=h+2*pad;
+  const X=x=>fmt(x-minX+pad),Y=y=>fmt(maxY-y+pad);
+  const markup=shapes.map(s=>{
+    if(s.kind==="line")return '<line x1="'+X(s.pts[0][0])+'" y1="'+Y(s.pts[0][1])+'" x2="'+X(s.pts[1][0])+'" y2="'+Y(s.pts[1][1])+'"/>';
+    if(s.kind==="circle")return '<circle cx="'+X(s.x)+'" cy="'+Y(s.y)+'" r="'+fmt(s.r)+'"/>';
+    return '<polyline '+(s.closed?'points="'+s.pts.concat([s.pts[0]]).map(p=>X(p[0])+","+Y(p[1])).join(" ")+'"':'points="'+s.pts.map(p=>X(p[0])+","+Y(p[1])).join(" ")+'"')+'/>';
+  }).join("");
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+fmt(viewW)+' '+fmt(viewH)+'" style="width:100%;height:auto;max-height:390px" role="img" aria-label="DXF 2D drawing preview"><g fill="none" stroke="#9fc7ff" stroke-width="'+fmt(Math.max(viewW,viewH)*.002)+'" vector-effect="non-scaling-stroke">'+markup+'</g></svg><p>DXF 2D preview — supported entities only. Not a 3D model.</p>';
 }
 async function inspectFile(file,index){
   setFileStatus("READING","warn","Reading "+file.name+" locally…");
@@ -44,10 +85,12 @@ async function inspectFile(file,index){
   if(isDxf){
     const textData=new TextDecoder().decode(bytes);
     if(!textData.includes("SECTION") || !textData.includes("ENTITIES")) return {name:file.name,status:"ERROR",detail:"This file does not look like a readable ASCII DXF. Binary DXF is not supported by this prototype."};
-    const counts=dxfSummary(textData), total=Object.values(counts).reduce((a,b)=>a+b,0);
-    $("fileAnalysis").textContent="DXF basic check: "+total+" supported entity records found. "+Object.entries(counts).map(([k,v])=>k+": "+v).join(" · ")+" . This is not a full geometry parser and does not generate a solid.";
-    if(index===0) $("sourcePreview").innerHTML='<div><b>DXF file read</b><p>Basic entity check complete.</p><pre style="white-space:pre-wrap;color:#cbd8e8">'+esc(Object.entries(counts).map(([k,v])=>k+": "+v).join("\n")||"No supported entities found")+'</pre><small>2D/3D geometry preview is not implemented.</small></div>';
-    return {name:file.name,status:"READY",detail:"ASCII DXF read; basic entity count completed. No automatic 3D reconstruction."};
+    const entities=dxfEntities(textData);
+    const counts={};entities.forEach(e=>counts[e.type]=(counts[e.type]||0)+1);
+    const total=Object.values(counts).reduce((a,b)=>a+b,0);
+    $("fileAnalysis").textContent="DXF drawing read: "+total+" entity records. "+Object.entries(counts).map(([k,v])=>k+": "+v).join(" · ");
+    if(index===0) $("sourcePreview").innerHTML=dxfDrawingSvg(entities);
+    return {name:file.name,status:"READY",detail:"ASCII DXF read. A 2D preview is shown for LINE, LWPOLYLINE, CIRCLE and ARC entities. No 3D reconstruction."};
   }
   if(ext==="dwg") return {name:file.name,status:"UNSUPPORTED",detail:"DWG requires a licensed CAD reader or conversion to DXF. File was selected but not parsed."};
   if(ext==="pdf") return {name:file.name,status:"ERROR",detail:"PDF extension found, but the file signature is invalid or unreadable."};
