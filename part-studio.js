@@ -160,76 +160,28 @@ $("drawingFiles").onchange=async e=>{
   setFileStatus(bad?"CHECK COMPLETE":"READY",bad?"warn":"ok",ready+" readable, "+bad+" need attention. Local browser only; no server upload.");
   $("fileAnalysis").innerHTML=results.map(x=>'<p><b>'+esc(x.status)+' — '+esc(x.name)+'</b><br>'+esc(x.detail)+'</p>').join("");
 };
-let threeRenderer=null,threeScene=null,threeCamera=null,threeControls=null,threeFrame=0;
 function model(){
  const host=$("modelView");
- if(!window.THREE){host.innerHTML='<p style="padding:20px">3D library loading… Please check internet connection.</p>';return}
- if(threeFrame)cancelAnimationFrame(threeFrame);
- const THREE=window.THREE;
- const width=185,height=65,length=2400,wall=2.4;
- const scene=new THREE.Scene();scene.background=new THREE.Color(0x0d1624);
- const camera=new THREE.PerspectiveCamera(38,1,1,12000);
- camera.position.set(2100,1550,2450);
- camera.lookAt(0,0,0);
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
- renderer.setSize(Math.max(260,host.clientWidth),Math.max(260,host.clientHeight||300));
- renderer.outputEncoding=THREE.sRGBEncoding;
- host.innerHTML="";host.appendChild(renderer.domElement);
- renderer.domElement.style.cssText="width:100%;height:100%;display:block;touch-action:pan-y";
- const controls=window.THREE.OrbitControls?new THREE.OrbitControls(camera,renderer.domElement):null;
- if(controls){controls.enableDamping=true;controls.target.set(0,0,0);controls.minDistance=300;controls.maxDistance=7000}
- scene.add(new THREE.HemisphereLight(0xddeaff,0x27364c,1.5));
- const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(900,1300,1700);scene.add(light);
- const metal=new THREE.MeshStandardMaterial({color:0x9bb6d2,metalness:.72,roughness:.28});
- const dark=new THREE.MeshStandardMaterial({color:0x101a28,metalness:.25,roughness:.65});
- const section=new THREE.Shape();
- section.moveTo(-width/2,-height/2);section.lineTo(width/2,-height/2);section.lineTo(width/2,height/2);section.lineTo(-width/2,height/2);section.closePath();
- const innerW=width-2*wall,innerH=height-2*wall;
- const hollow=new THREE.Path();
- hollow.moveTo(-innerW/2,-innerH/2);hollow.lineTo(-innerW/2,innerH/2);hollow.lineTo(innerW/2,innerH/2);hollow.lineTo(innerW/2,-innerH/2);hollow.closePath();
- section.holes.push(hollow);
- const beamGeo=new THREE.ExtrudeGeometry(section,{depth:length,bevelEnabled:false,curveSegments:24});
- beamGeo.translate(0,0,-length/2);
- const beam=new THREE.Mesh(beamGeo,metal);scene.add(beam);
- // Dark inset lines indicate the hollow profile opening at both ends.
- const endMat=new THREE.MeshStandardMaterial({color:0x26384d,metalness:.4,roughness:.5});
- function endRing(z){
-  const g=new THREE.Group();
-  const pieces=[
-   [width,wall,length?1:1,0,height/2-wall/2],
-   [width,wall,1,0,-height/2+wall/2],
-   [wall,innerH,1,-width/2+wall/2,0],
-   [wall,innerH,1,width/2-wall/2,0]
-  ];
-  pieces.forEach(p=>{const m=new THREE.Mesh(new THREE.BoxGeometry(p[0],p[1],p[2]),endMat);m.position.set(p[3],p[4],0);g.add(m)});
-  g.position.z=z;scene.add(g);
- }
- endRing(-length/2-.6);endRing(length/2+.6);
- // Hole pattern shown in the drawing: three nominal 50 mm pitch marks at each end.
- // The drawing view does not fully specify hole diameter/depth, so these are visual markers only.
- const holeMat=new THREE.MeshStandardMaterial({color:0x172536,metalness:.2,roughness:.8});
- function holeMark(x,z,r=7){
-  const disk=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1.5,32),holeMat);
-  disk.rotation.z=Math.PI/2;disk.position.set(x,height/2+.8,z);scene.add(disk);
-  const disk2=disk.clone();disk2.position.y=-height/2-.8;scene.add(disk2);
- }
- [50,100,150].forEach(z=>holeMark(0,-length/2+z));
- [50,100,139].forEach(z=>holeMark(0,length/2-z));
- // Milling areas are shown as shallow contrasting face patches at both ends.
- const millMat=new THREE.MeshStandardMaterial({color:0x344b65,metalness:.35,roughness:.55});
- function milling(z){
-  const patch=new THREE.Mesh(new THREE.BoxGeometry(width-8,1.2,100),millMat);
-  patch.position.set(0,height/2+.9,z);scene.add(patch);
- }
- milling(-length/2+50);milling(length/2-50);
- const grid=new THREE.GridHelper(3200,16,0x34465e,0x1c2a3c);grid.position.y=-height/2-40;scene.add(grid);
- camera.aspect=Math.max(260,host.clientWidth)/Math.max(260,host.clientHeight||300);camera.updateProjectionMatrix();
- const animate=()=>{threeFrame=requestAnimationFrame(animate);if(controls)controls.update();renderer.render(scene,camera)};
- animate();
- const oldResize=host._resizeHandler;if(oldResize)window.removeEventListener("resize",oldResize);
- host._resizeHandler=()=>{const w=Math.max(260,host.clientWidth),h=Math.max(260,host.clientHeight||300);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)};
- window.addEventListener("resize",host._resizeHandler);
+ const w=185,h=65,L=2400,wall=2.4;
+ // SVG isometric preview: works on mobile even when WebGL/Three.js is blocked.
+ const A=[170,220],B=[505,220],C=[575,180],D=[240,180];
+ const dz=[0,-105];
+ const p=(v)=>v.map(n=>Number(n.toFixed(1))).join(",");
+ const poly=(pts,fill,stroke="#c7d9eb")=>'<polygon points="'+pts.map(p).join(" ")+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="2" stroke-linejoin="round"/>';
+ const front=[A,B,[B[0]+dz[0],B[1]+dz[1]],[A[0]+dz[0],A[1]+dz[1]]];
+ const top=[D,C,B,A];
+ const side=[B,C,[C[0]+dz[0],C[1]+dz[1]],[B[0]+dz[0],B[1]+dz[1]]];
+ const end=[A,B,C,D];
+ const inner=[[A[0]+15,A[1]-5],[B[0]-15,B[1]-5],[C[0]-15,C[1]+5],[D[0]+15,D[1]+5]];
+ host.innerHTML='<svg viewBox="0 0 720 420" role="img" aria-label="Isometric 3D preview of aluminium profile" style="width:100%;height:100%;display:block;background:#0d1624">'+
+ '<defs><linearGradient id="metalTop" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e0edf8"/><stop offset="1" stop-color="#7898b8"/></linearGradient><linearGradient id="metalSide" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7595b5"/><stop offset="1" stop-color="#405b78"/></linearGradient></defs>'+
+ poly(side,"url(#metalSide)")+poly(front,"#8eabc7")+poly(top,"url(#metalTop)")+
+ poly(end,"#9fb9d2")+
+ '<polygon points="'+inner.map(p).join(" ")+'" fill="#172638" stroke="#d6e4f1" stroke-width="2"/>'+
+ '<path d="M 170 220 L 505 220 L 575 180" fill="none" stroke="#f1f7fc" stroke-width="2"/>'+
+ '<text x="360" y="330" fill="#e7eef7" font-size="18" text-anchor="middle">Illustrative hollow aluminium profile</text>'+
+ '<text x="360" y="356" fill="#9fb2c8" font-size="14" text-anchor="middle">'+w+' × '+h+' mm  |  Length '+L+' mm</text>'+
+ '<text x="360" y="390" fill="#e0b66d" font-size="12" text-anchor="middle">PDF dimensions/features still require verification</text></svg>';
 }
 function render(){
  const p=data();
