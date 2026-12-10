@@ -77,20 +77,38 @@ function loadPdfJs(){
 }
 async function showPdfDrawing(bytes,url){
  const box=$("sourcePreview");
- box.innerHTML='<div id="pdfCanvasWrap" style="width:100%;text-align:center"><span>Rendering PDF drawing…</span></div><div class="preview-actions"><a href="'+url+'" target="_blank" rel="noopener">Open PDF separately</a><a href="'+url+'" download="drawing.pdf">Download PDF</a></div>';
+ box.innerHTML='<div id="pdfCanvasWrap" style="width:100%;text-align:center"><span>Reading PDF drawing…</span></div><div class="preview-actions"><a href="'+url+'" target="_blank" rel="noopener">Open PDF separately</a><a href="'+url+'" download="drawing.pdf">Download PDF</a></div>';
  try{
   const pdfjs=await loadPdfJs();
   const pdf=await pdfjs.getDocument({data:new Uint8Array(bytes)}).promise;
-  const page=await pdf.getPage(1);
-  const wrap=$("pdfCanvasWrap"),base=page.getViewport({scale:1}),available=Math.max(280,box.clientWidth-28),scale=Math.min(2.2,available/base.width),viewport=page.getViewport({scale});
-  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
-  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-  canvas.setAttribute("aria-label","First page of uploaded PDF drawing");
-  wrap.innerHTML="";wrap.appendChild(canvas);
-  await page.render({canvasContext:ctx,viewport}).promise;
-  const note=document.createElement("p");note.textContent="PDF preview · Page 1 of "+pdf.numPages;wrap.appendChild(note);
+  const wrap=$("pdfCanvasWrap");
+  wrap.innerHTML="";
+  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+   const page=await pdf.getPage(pageNo);
+   const base=page.getViewport({scale:1});
+   const available=Math.max(280,(box.clientWidth||window.innerWidth)-28);
+   const scale=Math.min(2.5,available/base.width);
+   const viewport=page.getViewport({scale});
+   const pageBox=document.createElement("section");
+   pageBox.style.cssText="width:100%;margin:0 auto 18px;padding:8px;background:#fff;box-sizing:border-box;border-radius:4px";
+   const canvas=document.createElement("canvas");
+   const ctx=canvas.getContext("2d",{alpha:false});
+   const dpr=Math.min(window.devicePixelRatio||1,2);
+   canvas.width=Math.ceil(viewport.width*dpr);
+   canvas.height=Math.ceil(viewport.height*dpr);
+   canvas.style.cssText="display:block;width:100%;height:auto;background:#fff";
+   canvas.setAttribute("aria-label","PDF drawing page "+pageNo);
+   pageBox.appendChild(canvas);
+   wrap.appendChild(pageBox);
+   await page.render({canvasContext:ctx,viewport, transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;
+   const note=document.createElement("div");
+   note.style.cssText="color:#555;font:12px Arial,sans-serif;text-align:center;padding:5px";
+   note.textContent="Page "+pageNo+" of "+pdf.numPages;
+   pageBox.appendChild(note);
+  }
  }catch(err){
-  $("pdfCanvasWrap").innerHTML='<p style="color:#ffb0a8">PDF preview could not be rendered: '+esc(err.message)+'</p><p>Use “Open PDF separately” above to view the original drawing.</p>';
+  const wrap=$("pdfCanvasWrap");
+  if(wrap)wrap.innerHTML='<p style="color:#ffb0a8">PDF preview could not be rendered: '+esc(err.message)+'</p><object data="'+url+'" type="application/pdf" style="width:100%;height:75vh;background:#fff"><p>PDF viewer unavailable. <a href="'+url+'" target="_blank" rel="noopener">Open the original drawing</a>.</p></object>';
  }
 }
 async function inspectFile(file,index){
