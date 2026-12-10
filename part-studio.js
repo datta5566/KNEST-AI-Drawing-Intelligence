@@ -162,26 +162,48 @@ $("drawingFiles").onchange=async e=>{
 };
 function model(){
  const host=$("modelView");
- const w=185,h=65,L=2400,wall=2.4;
- // SVG isometric preview: works on mobile even when WebGL/Three.js is blocked.
- const A=[170,220],B=[505,220],C=[575,180],D=[240,180];
- const dz=[0,-105];
- const p=(v)=>v.map(n=>Number(n.toFixed(1))).join(",");
- const poly=(pts,fill,stroke="#c7d9eb")=>'<polygon points="'+pts.map(p).join(" ")+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="2" stroke-linejoin="round"/>';
- const front=[A,B,[B[0]+dz[0],B[1]+dz[1]],[A[0]+dz[0],A[1]+dz[1]]];
- const top=[D,C,B,A];
- const side=[B,C,[C[0]+dz[0],C[1]+dz[1]],[B[0]+dz[0],B[1]+dz[1]]];
- const end=[A,B,C,D];
- const inner=[[A[0]+15,A[1]-5],[B[0]-15,B[1]-5],[C[0]-15,C[1]+5],[D[0]+15,D[1]+5]];
- host.innerHTML='<svg viewBox="0 0 720 420" role="img" aria-label="Isometric 3D preview of aluminium profile" style="width:100%;height:100%;display:block;background:#0d1624">'+
- '<defs><linearGradient id="metalTop" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e0edf8"/><stop offset="1" stop-color="#7898b8"/></linearGradient><linearGradient id="metalSide" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7595b5"/><stop offset="1" stop-color="#405b78"/></linearGradient></defs>'+
- poly(side,"url(#metalSide)")+poly(front,"#8eabc7")+poly(top,"url(#metalTop)")+
- poly(end,"#9fb9d2")+
- '<polygon points="'+inner.map(p).join(" ")+'" fill="#172638" stroke="#d6e4f1" stroke-width="2"/>'+
- '<path d="M 170 220 L 505 220 L 575 180" fill="none" stroke="#f1f7fc" stroke-width="2"/>'+
- '<text x="360" y="330" fill="#e7eef7" font-size="18" text-anchor="middle">Illustrative hollow aluminium profile</text>'+
- '<text x="360" y="356" fill="#9fb2c8" font-size="14" text-anchor="middle">'+w+' × '+h+' mm  |  Length '+L+' mm</text>'+
- '<text x="360" y="390" fill="#e0b66d" font-size="12" text-anchor="middle">PDF dimensions/features still require verification</text></svg>';
+ const W=185,H=65,L=2400;
+ const rawW=Number(val("width"))||W, rawL=Number(val("length"))||L, rawH=Number(val("thickness"))||H;
+ const escSvg=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+ // Isometric assembled concept based on the supplied drawing: one profile,
+ // integrated stiffener, punched-hole pattern and end milling zones.
+ // Exact cut geometry/depth remains subject to drawing-scale verification.
+ const x0=130,y0=230,dx=400,dy=-115,dz=-80;
+ const P=(x,y,z)=>[x0+x+z*.35,y0-y+z*.22];
+ const poly=(pts,fill,stroke="#d6e4f1",sw=2)=>'<polygon points="'+pts.map(p=>p.join(",")).join(" ")+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linejoin="round"/>';
+ const line=(a,b,color="#263b50",sw=2)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+sw+'" stroke-linecap="round"/>';
+ const face=(x1,y1,x2,y2,z1,z2,fill)=>poly([P(x1,y1,z1),P(x2,y2,z1),P(x2,y2,z2),P(x1,y1,z2)],fill);
+ const top=poly([P(0,H,0),P(W,H,0),P(W,H,L),P(0,H,L)],"#b9cde0");
+ const side=poly([P(W,0,0),P(W,H,0),P(W,H,L),P(W,0,L)],"#577896");
+ const bottom=poly([P(0,0,0),P(W,0,0),P(W,0,L),P(0,0,L)],"#7897b5");
+ const front=poly([P(0,0,0),P(W,0,0),P(W,H,0),P(0,H,0)],"#dce8f2");
+ // Profile opening and the stiffener represented as an integrated inner web.
+ const opening=poly([P(15,12,0),P(W-15,12,0),P(W-15,H-12,0),P(15,H-12,0)],"#142235","#f4f8fc",2);
+ const stiffener=poly([P(83,14,3),P(102,14,3),P(102,H-14,3),P(83,H-14,3)],"#e5ad56","#ffe0a5",2);
+ const stiffWeb=poly([P(83,14,3),P(102,14,3),P(102,H-14,3),P(83,H-14,3)],"#e5ad56","#ffe0a5",2);
+ let holes="";
+ // Drawing callout shows repeated 50 mm pitch hole pattern; show a representative
+ // aligned pattern along the part face, marked as provisional pending exact datum.
+ [50,100,150].forEach(mm=>{
+   const q=P(W/2,H+1,mm/2400*L);
+   holes+='<ellipse cx="'+q[0]+'" cy="'+q[1]+'" rx="5" ry="3" fill="#101b2a" stroke="#f4f7fa" stroke-width="1.5"/>';
+ });
+ const milling1=poly([P(0,0,0),P(W,0,0),P(W,H,0),P(0,H,0)],"none","#f2b84b",4);
+ const milling2=poly([P(0,0,L-100),P(W,0,L-100),P(W,H,L-100),P(0,H,L-100)],"none","#f2b84b",4);
+ host.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img" aria-label="Assembled 3D aluminium part preview" style="width:100%;height:100%;min-height:300px;display:block;background:#0d1624">'+
+ '<defs><linearGradient id="asmMetal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e7f0f8"/><stop offset="1" stop-color="#7897b5"/></linearGradient></defs>'+
+ poly([P(0,H,0),P(W,H,0),P(W,H,L),P(0,H,L)],"url(#asmMetal)")+
+ side+bottom+
+ // Hollow profile opening is shown at the near end; stiffener is inside and joined to the part.
+ opening+stiffWeb+
+ '<path d="M 130 230 L 530 115 L 530 195 L 130 310 Z" fill="none" stroke="#e9f1f8" stroke-width="1.5" opacity=".8"/>'+
+ holes+
+ '<path d="M 130 230 L 530 115" stroke="#f2b84b" stroke-width="5" stroke-linecap="round"/>'+
+ '<path d="M 495 125 L 530 115 L 530 195" fill="none" stroke="#f2b84b" stroke-width="4"/>'+
+ '<text x="360" y="345" fill="#eaf1f8" font-size="17" text-anchor="middle">ASSEMBLED PART · PROFILE + STIFFENER + HOLES + MILLING</text>'+
+ '<text x="360" y="370" fill="#a9bdd2" font-size="14" text-anchor="middle">'+escSvg(rawW)+' × '+escSvg(rawH)+' mm  |  Length '+escSvg(rawL)+' mm</text>'+
+ '<text x="360" y="397" fill="#e9b85e" font-size="12" text-anchor="middle">Concept preview from PDF — confirm hole datums, milling depth and stiffener fit before production use</text>'+
+ '<g font-size="12" fill="#f4c36e"><text x="42" y="35">Gold: milling / stiffener details</text><text x="42" y="54" fill="#dce8f2">Light: main profile</text></g></svg>';
 }
 function render(){
  const p=data();
