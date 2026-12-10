@@ -108,7 +108,9 @@ async function showPdfDrawing(bytes,url){
   }
  }catch(err){
   const wrap=$("pdfCanvasWrap");
-  if(wrap)wrap.innerHTML='<p style="color:#ffb0a8">PDF preview could not be rendered: '+esc(err.message)+'</p><object data="'+url+'" type="application/pdf" style="width:100%;height:75vh;background:#fff"><p>PDF viewer unavailable. <a href="'+url+'" target="_blank" rel="noopener">Open the original drawing</a>.</p></object>';
+  if(wrap)wrap.innerHTML='<p style="color:#ffb0a8">In-page PDF preview is unavailable on this browser.</p><button type="button" class="primary" id="openPdfDrawing">Open Drawing</button><p>Tap “Open Drawing” to open the original PDF in the phone PDF viewer.</p>';
+  const openBtn=$("openPdfDrawing");
+  if(openBtn)openBtn.onclick=()=>{const w=window.open(url,"_blank");if(!w)window.location.href=url;};
  }
 }
 async function inspectFile(file,index){
