@@ -160,11 +160,68 @@ $("drawingFiles").onchange=async e=>{
   setFileStatus(bad?"CHECK COMPLETE":"READY",bad?"warn":"ok",ready+" readable, "+bad+" need attention. Local browser only; no server upload.");
   $("fileAnalysis").innerHTML=results.map(x=>'<p><b>'+esc(x.status)+' — '+esc(x.name)+'</b><br>'+esc(x.detail)+'</p>').join("");
 };
+let threeRenderer=null,threeScene=null,threeCamera=null,threeControls=null,threeFrame=0;
 function model(){
- const w=Math.max(10,Number(val("width"))||300),l=Math.max(10,Number(val("length"))||2400),h=Math.max(5,Number(val("thickness"))||50),scale=180/Math.max(w,l,h),a=Math.max(25,w*scale),b=Math.max(35,l*scale*.35),c=Math.max(12,h*scale),x=190,y=125;
- const pts=a=>a.map(p=>p.join(",")).join(" ");
- const top=[[x,y],[x+a,y-b*.45],[x+a+b,y],[x+b,y+b*.45]],front=[[x,y],[x+b,y+b*.45],[x+b,y+b*.45+c],[x,y+c]],side=[[x+b,y+b*.45],[x+a+b,y],[x+a+b,y+c],[x+b,y+b*.45+c]];
- $("modelView").innerHTML='<svg viewBox="0 0 520 300" role="img" aria-label="Illustrative isometric extrusion"><polygon points="'+pts(top)+'" fill="#93b6df" stroke="#e6efff" stroke-width="2"/><polygon points="'+pts(front)+'" fill="#416d9f" stroke="#e6efff" stroke-width="2"/><polygon points="'+pts(side)+'" fill="#27496f" stroke="#e6efff" stroke-width="2"/><text x="20" y="275" fill="#dbe7f7" font-size="13">Illustrative extrusion preview · mm</text></svg>';
+ const host=$("modelView");
+ if(!window.THREE){host.innerHTML='<p style="padding:20px">3D library loading… Please check internet connection.</p>';return}
+ if(threeFrame)cancelAnimationFrame(threeFrame);
+ const THREE=window.THREE;
+ const width=185,height=65,length=2400,wall=2.4;
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0x0d1624);
+ const camera=new THREE.PerspectiveCamera(38,1,1,12000);
+ camera.position.set(2100,1550,2450);
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ renderer.setSize(Math.max(260,host.clientWidth),Math.max(260,host.clientHeight||300));
+ renderer.outputEncoding=THREE.sRGBEncoding;
+ host.innerHTML="";host.appendChild(renderer.domElement);
+ renderer.domElement.style.cssText="width:100%;height:100%;display:block;touch-action:pan-y";
+ const controls=window.THREE.OrbitControls?new THREE.OrbitControls(camera,renderer.domElement):null;
+ if(controls){controls.enableDamping=true;controls.target.set(0,0,0);controls.minDistance=300;controls.maxDistance=7000}
+ scene.add(new THREE.HemisphereLight(0xddeaff,0x27364c,1.5));
+ const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(900,1300,1700);scene.add(light);
+ const metal=new THREE.MeshStandardMaterial({color:0x9bb6d2,metalness:.72,roughness:.28});
+ const dark=new THREE.MeshStandardMaterial({color:0x101a28,metalness:.25,roughness:.65});
+ const beam=new THREE.Mesh(new THREE.BoxGeometry(width,height,length),metal);scene.add(beam);
+ // Dark inset lines indicate the hollow profile opening at both ends.
+ const innerW=width-2*wall,innerH=height-2*wall;
+ const endMat=new THREE.MeshStandardMaterial({color:0x26384d,metalness:.4,roughness:.5});
+ function endRing(z){
+  const g=new THREE.Group();
+  const pieces=[
+   [width,wall,length?1:1,0,height/2-wall/2],
+   [width,wall,1,0,-height/2+wall/2],
+   [wall,innerH,1,-width/2+wall/2,0],
+   [wall,innerH,1,width/2-wall/2,0]
+  ];
+  pieces.forEach(p=>{const m=new THREE.Mesh(new THREE.BoxGeometry(p[0],p[1],p[2]),endMat);m.position.set(p[3],p[4],0);g.add(m)});
+  g.position.z=z;scene.add(g);
+ }
+ endRing(-length/2-.6);endRing(length/2+.6);
+ // Hole pattern shown in the drawing: three nominal 50 mm pitch marks at each end.
+ // The drawing view does not fully specify hole diameter/depth, so these are visual markers only.
+ const holeMat=new THREE.MeshStandardMaterial({color:0x172536,metalness:.2,roughness:.8});
+ function holeMark(x,z,r=7){
+  const disk=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1.5,32),holeMat);
+  disk.rotation.z=Math.PI/2;disk.position.set(x,height/2+.8,z);scene.add(disk);
+  const disk2=disk.clone();disk2.position.y=-height/2-.8;scene.add(disk2);
+ }
+ [50,100,150].forEach(z=>holeMark(0,-length/2+z));
+ [50,100,139].forEach(z=>holeMark(0,length/2-z));
+ // Milling areas are shown as shallow contrasting face patches at both ends.
+ const millMat=new THREE.MeshStandardMaterial({color:0x344b65,metalness:.35,roughness:.55});
+ function milling(z){
+  const patch=new THREE.Mesh(new THREE.BoxGeometry(width-8,1.2,100),millMat);
+  patch.position.set(0,height/2+.9,z);scene.add(patch);
+ }
+ milling(-length/2+50);milling(length/2-50);
+ const grid=new THREE.GridHelper(3200,16,0x34465e,0x1c2a3c);grid.position.y=-height/2-40;scene.add(grid);
+ camera.aspect=Math.max(260,host.clientWidth)/Math.max(260,host.clientHeight||300);camera.updateProjectionMatrix();
+ const animate=()=>{threeFrame=requestAnimationFrame(animate);if(controls)controls.update();renderer.render(scene,camera)};
+ animate();
+ const oldResize=host._resizeHandler;if(oldResize)window.removeEventListener("resize",oldResize);
+ host._resizeHandler=()=>{const w=Math.max(260,host.clientWidth),h=Math.max(260,host.clientHeight||300);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)};
+ window.addEventListener("resize",host._resizeHandler);
 }
 function render(){
  const p=data();
