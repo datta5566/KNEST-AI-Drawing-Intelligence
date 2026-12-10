@@ -4,8 +4,8 @@ Offline-first engineering and quality workflow prototype for KNEST aluminium for
 
 ## Current public prototype
 - Drawing Review / Inspection: PDF preview, manually maintained dimension register, verification states, tolerance-based PASS/REJECT/HOLD, CSV export, JSON backup and print.
-- Part Studio (part-studio.html): accepts file selection for PDF, DWG, DXF, JPG and PNG; records part metadata; creates an illustrative rectangular extrusion preview from manually entered width/length/thickness; prints a part label layout; saves a local part record and exports JSON.
-- Part Studio is a workflow prototype. It does not parse uploaded CAD/PDF files, extract dimensions, or create an engineering-grade 3D solid.
+- Part Studio (part-studio.html): shows selected files and local read status; verifies PDF signature and previews PDF/image files in-browser; performs a basic ASCII DXF entity-count check; records part metadata; creates an illustrative rectangular extrusion preview from manually entered width/length/thickness; prints a part label layout; saves a local part record and exports JSON.
+- Part Studio is a workflow prototype. PDF dimensions are not extracted; image OCR is not enabled; DXF support is only a basic ASCII entity check (not full geometry parsing); DWG is not parsed. No engineering-grade 3D solid is created.
 - The label currently prints the Part ID as text. Machine-readable Code 128 / QR barcode and scanner validation are not yet implemented.
 
 ## Run
