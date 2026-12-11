@@ -202,17 +202,85 @@ function model(){
  '<g fill="none" stroke="#333" stroke-width="1.6"><path d="M '+P(0,0,0).join(" ")+' L '+P(1,0,0).join(" ")+' L '+P(1,1,0).join(" ")+' L '+P(0,1,0).join(" ")+' Z"/></g>'+
  labels+'</svg>';
 }
-function render(){
- const p=data();
- $("sPartName").textContent=p.partName||"—";$("sPartNo").textContent=p.partNo||"—";$("sWidth").textContent=p.width||"—";$("sLength").textContent=p.length||"—";$("sIpo").textContent=p.ipo||"—";$("sProject").textContent=p.project||"—";$("sDrawing").textContent=p.drawingNo||"—";$("sRevision").textContent=p.revision||"—";$("sUniqueId").textContent=(p.partNo||"KN-PART")+"-"+(p.drawingNo||"0001");model();
+function stickerData(){
+ return {
+  partCode:val("stickerPartCode"), barcode:val("stickerBarcode"), ipo:val("stickerIpo"),
+  project:val("stickerProject"), floor:val("stickerFloor"), location:val("stickerLocation"),
+  duplicate:val("stickerDuplicate"), otherCode:val("stickerOtherCode"), raw:val("stickerRaw")
+ };
 }
+function render(){
+ const p=data(), st=stickerData();
+ const put=(id,v)=>{const el=$(id);if(el)el.textContent=v||"—";};
+ put("sPartName",p.partName);put("sPartNo",p.partNo);put("sWidth",p.width);put("sLength",p.length);
+ put("sIpo",st.ipo||p.ipo);put("sProject",st.project||p.project);put("sDrawing",p.drawingNo);put("sRevision",p.revision);
+ put("sUniqueId",st.barcode||p.partNo||"—");
+ const report=$("stickerReport");
+ if(report) report.innerHTML='<div style="display:flex;justify-content:space-between"><b>KNEST</b><b>ALUMINIUM FORMWORK</b></div><hr>'+
+ '<h2>'+esc(st.partCode||p.partName||p.partNo||"PART DETAILS")+'</h2>'+
+ '<p><b>Width:</b> '+esc(p.width||"—")+' mm &nbsp; <b>Part Name:</b> '+esc(p.partName||"—")+'</p>'+
+ '<p><b>Length:</b> '+esc(p.length||"—")+' mm &nbsp; <b>Thickness/Height:</b> '+esc(p.thickness||"—")+' mm</p>'+
+ '<p><b>IPO:</b> '+esc(st.ipo||p.ipo||"—")+'</p>'+
+ '<p><b>Barcode (bottom):</b> '+esc(st.barcode||"—")+'</p>'+
+ '<p><b>Project:</b> '+esc(st.project||p.project||"—")+'</p>'+
+ '<p><b>Floor:</b> '+esc(st.floor||"—")+' &nbsp; <b>Location:</b> '+esc(st.location||"—")+'</p>'+
+ '<p><b>Other code:</b> '+esc(st.otherCode||"—")+' &nbsp; <b>Duplicate:</b> '+esc(st.duplicate||"—")+'</p>'+
+ '<p><b>Drawing:</b> '+esc(p.drawingNo||"—")+' &nbsp; <b>Revision:</b> '+esc(p.revision||"—")+'</p>'+
+ '<hr><p><b>Scanned / entered text:</b><br>'+esc(st.raw||"—")+'</p>'+
+ '<p style="font-size:11px;color:#555">Report generated: '+new Date().toLocaleString()+'</p>';
+ model();
+}
+
 $("updateModel").onclick=render;fields.forEach(k=>$(k).addEventListener("input",render));
 $("savePart").onclick=()=>{
- const p={...data(),files:selectedFiles.map(f=>({name:f.name,size:f.size,type:f.type})),savedAt:new Date().toISOString(),status:"Prototype record — engineering verification required"};
+ const p={...data(),sticker:stickerData(),files:selectedFiles.map(f=>({name:f.name,size:f.size,type:f.type})),savedAt:new Date().toISOString(),status:"Prototype record — engineering verification required"};
  const a=JSON.parse(localStorage.getItem("knest_part_records")||"[]");a.unshift(p);localStorage.setItem("knest_part_records",JSON.stringify(a));alert("Part record saved locally on this browser.");
 };
+let stickerStream=null, scanActive=false;
+function stopStickerCamera(){
+ scanActive=false;
+ if(stickerStream){stickerStream.getTracks().forEach(t=>t.stop());stickerStream=null;}
+ const v=$("stickerVideo");if(v){v.pause();v.srcObject=null;v.style.display="none";}
+}
+function applyDecodedSticker(value,format){
+ $("stickerRaw").value=value;
+ $("scanStatus").textContent="Scanned "+format+": "+value;
+ if(/^\\d{6,}$/.test(value)) $("stickerBarcode").value=value;
+ // If QR contains labeled fields, map only explicit key/value labels.
+ const pairs=value.split(/[\\n;|,]+/).map(x=>x.trim()).filter(Boolean);
+ for(const item of pairs){
+  const m=item.match(/^([^:=]+)[:=]\\s*(.+)$/);if(!m)continue;
+  const k=m[1].trim().toLowerCase(),v=m[2].trim();
+  if(/barcode|bar code/.test(k))$("stickerBarcode").value=v;
+  else if(/ipo/.test(k))$("stickerIpo").value=v;
+  else if(/project/.test(k))$("stickerProject").value=v;
+  else if(/floor/.test(k))$("stickerFloor").value=v;
+  else if(/location|loc/.test(k))$("stickerLocation").value=v;
+  else if(/part code|part name/.test(k))$("stickerPartCode").value=v;
+ }
+ render();
+}
+$("startStickerScan").onclick=async()=>{
+ try{
+  if(!("BarcodeDetector" in window)){ $("scanStatus").textContent="इस browser में camera barcode/QR scanning supported नहीं है। Sticker details नीचे manually भरें या phone camera से QR scan करके text paste करें.";return; }
+  const formats=await BarcodeDetector.getSupportedFormats();
+  const wanted=["qr_code","code_128","code_39","ean_13","ean_8","itf","upc_a","upc_e"];
+  const detector=new BarcodeDetector({formats:wanted.filter(x=>formats.includes(x))});
+  stickerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  const video=$("stickerVideo");video.srcObject=stickerStream;video.style.display="block";await video.play();scanActive=true;
+  $("scanStatus").textContent="Sticker camera चालू है। QR / Barcode को frame में रखें।";
+  const tick=async()=>{
+   if(!scanActive)return;
+   try{const codes=await detector.detect(video);if(codes.length){applyDecodedSticker(codes[0].rawValue,codes[0].format);stopStickerCamera();return;}}catch(e){}
+   requestAnimationFrame(tick);
+  };requestAnimationFrame(tick);
+ }catch(e){$("scanStatus").textContent="Camera start नहीं हुआ: "+e.message+". Camera permission दें या sticker details manually भरें.";}
+};
+$("stopStickerScan").onclick=stopStickerCamera;
+["stickerPartCode","stickerBarcode","stickerIpo","stickerProject","stickerFloor","stickerLocation","stickerDuplicate","stickerOtherCode","stickerRaw"].forEach(id=>$(id).addEventListener("input",render));
+
 function download(n,t,c){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-$("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
+$("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
 $("downloadModel").onclick=()=>download("KNEST_Illustrative_3D_Preview.svg","image/svg+xml",$("modelView").innerHTML);
 $("printSticker").onclick=()=>window.print();
 render();
