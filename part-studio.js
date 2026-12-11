@@ -347,6 +347,22 @@ $("stickerPartCode").addEventListener("input",()=>{parseStickerPartCode();render
 $("partStatus").addEventListener("change",updateFullReport);
 
 
+
+const demoLoginButton=$("enterBarcodeDemo");
+if(demoLoginButton)demoLoginButton.addEventListener("click",()=>{
+  const user=val("barcodeDemoUser");
+  if(!user){$("barcodeDemoStatus").textContent="Demo देखने के लिए कोई भी test User ID लिखें। असली company password न डालें।";return;}
+  $("barcodeDemoLogin").hidden=true;
+  $("barcodeHistoryWorkspace").hidden=false;
+  $("barcodeDemoStatus").textContent="Demo mode active — company login authenticate नहीं हुआ।";
+  $("unitLookupStatus").textContent="Demo data: sample barcode 39021833 try करें।";
+});
+$("barcodeDemoLogout")?.addEventListener("click",()=>{
+  $("barcodeHistoryWorkspace").hidden=true;
+  $("barcodeDemoLogin").hidden=false;
+  $("barcodeDemoPassword").value="";
+});
+
 const sampleBarcodeHistory={
  "39021833":[
   {no:1,date:"05-12-26",voucher:"SP261205",ipo:"4455",block:"3RD-FL P2",user:"skyline",unit:"BCUT"},
