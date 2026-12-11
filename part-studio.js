@@ -263,7 +263,7 @@ function render(){
 
 $("updateModel").onclick=render;fields.forEach(k=>$(k).addEventListener("input",render));
 $("savePart").onclick=()=>{
- const p={...data(),sticker:stickerData(),files:selectedFiles.map(f=>({name:f.name,size:f.size,type:f.type})),savedAt:new Date().toISOString(),status:"Prototype record — engineering verification required"};
+ const p={...data(),sticker:stickerData(),report:{reportNo:val("reportNo"),preparedBy:val("preparedBy"),checkedBy:val("checkedBy"),approvedBy:val("approvedBy"),reportDate:val("reportDate"),partStatus:val("partStatus"),remarks:val("reportRemarks")},files:selectedFiles.map(f=>({name:f.name,size:f.size,type:f.type})),savedAt:new Date().toISOString(),status:"Prototype record — engineering verification required"};
  const a=JSON.parse(localStorage.getItem("knest_part_records")||"[]");a.unshift(p);localStorage.setItem("knest_part_records",JSON.stringify(a));alert("Part record saved locally on this browser.");
 };
 let stickerStream=null, scanActive=false;
@@ -313,7 +313,7 @@ $("stickerPartCode").addEventListener("input",()=>{parseStickerPartCode();render
 $("partStatus").addEventListener("change",updateFullReport);
 
 function download(n,t,c){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-$("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
+$("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),report:{reportNo:val("reportNo"),preparedBy:val("preparedBy"),checkedBy:val("checkedBy"),approvedBy:val("approvedBy"),reportDate:val("reportDate"),partStatus:val("partStatus"),remarks:val("reportRemarks")},files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
 $("downloadModel").onclick=()=>download("KNEST_Illustrative_3D_Preview.svg","image/svg+xml",$("modelView").innerHTML);
 $("printSticker").onclick=()=>window.print();
 render();
