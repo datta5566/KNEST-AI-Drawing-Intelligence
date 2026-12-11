@@ -202,6 +202,16 @@ function model(){
  '<g fill="none" stroke="#333" stroke-width="1.6"><path d="M '+P(0,0,0).join(" ")+' L '+P(1,0,0).join(" ")+' L '+P(1,1,0).join(" ")+' L '+P(0,1,0).join(" ")+' Z"/></g>'+
  labels+'</svg>';
 }
+function parseStickerPartCode(){
+ const code=val("stickerPartCode");
+ if(!code)return;
+ const nums=[...code.matchAll(/\\{\\s*(\\d{1,4})\\s*\\}/g)].map(m=>m[1]);
+ if(nums.length>=2){$("width").value=nums[0];$("length").value=nums[nums.length-1];}
+ const tokens=code.replace(/[{}()]/g," ").split(/[-_\\s]+/).filter(Boolean);
+ const name=tokens.find((x,i)=>i>0&&/[A-Za-z]/.test(x)&&!/^S=?\\d+$/i.test(x)&&!/^\\d+$/.test(x));
+ if(name)$("partName").value=name;
+ $("partNo").value=code;
+}
 function stickerData(){
  return {
   partCode:val("stickerPartCode"), barcode:val("stickerBarcode"), ipo:val("stickerIpo"),
@@ -277,7 +287,8 @@ $("startStickerScan").onclick=async()=>{
  }catch(e){$("scanStatus").textContent="Camera start नहीं हुआ: "+e.message+". Camera permission दें या sticker details manually भरें.";}
 };
 $("stopStickerScan").onclick=stopStickerCamera;
-["stickerPartCode","stickerBarcode","stickerIpo","stickerProject","stickerFloor","stickerLocation","stickerDuplicate","stickerOtherCode","stickerRaw"].forEach(id=>$(id).addEventListener("input",render));
+$("stickerPartCode").addEventListener("input",()=>{parseStickerPartCode();render()});
+["stickerBarcode","stickerIpo","stickerProject","stickerFloor","stickerLocation","stickerDuplicate","stickerOtherCode","stickerRaw"].forEach(id=>$(id).addEventListener("input",render));
 
 function download(n,t,c){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 $("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
