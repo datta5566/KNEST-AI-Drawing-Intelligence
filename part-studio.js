@@ -312,6 +312,40 @@ $("stickerPartCode").addEventListener("input",()=>{parseStickerPartCode();render
 ["reportNo","preparedBy","checkedBy","approvedBy","reportDate","partStatus","reportRemarks"].forEach(id=>$(id).addEventListener("input",updateFullReport));
 $("partStatus").addEventListener("change",updateFullReport);
 
+
+const sampleBarcodeHistory={
+ "39021833":[
+  {no:1,date:"05-12-26",voucher:"SP261205",ipo:"4455",block:"3RD-FL P2",user:"skyline",unit:"BCUT"},
+  {no:2,date:"05-12-26",voucher:"SP261205",ipo:"4455",block:"3RD-FL P2",user:"skyline",unit:"BDISP"},
+  {no:3,date:"05-12-26",voucher:"SP261205",ipo:"4455",block:"3RD-FL P2",user:"omkar",unit:"CINSP"},
+  {no:4,date:"05-12-26",voucher:"SP261205",ipo:"4455",block:"3RD-FL P2",user:"omkar",unit:"EPACK"},
+  {no:5,date:"02-12-26",voucher:"I12853",ipo:"4455",block:"3RD-FL P2",user:"planning",unit:"ASTOR"}
+ ]
+};
+let activeUnitHistory=[];
+function renderUnitHistory(){
+ const barcode=val("unitLookupBarcode");
+ const body=$("unitHistoryTable")?.querySelector("tbody");
+ const status=$("unitLookupStatus");
+ if(!barcode){if(status)status.textContent="Barcode number enter करें।";return;}
+ const rows=sampleBarcodeHistory[barcode]||[];
+ activeUnitHistory=rows;
+ if(body)body.innerHTML=rows.length?rows.map(r=>"<tr>"+[r.no,r.date,r.voucher,r.ipo,r.block,r.user,r.unit].map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="7">इस Barcode का sample record उपलब्ध नहीं है। Live KNEST API अभी connect नहीं है।</td></tr>';
+ if(status)status.textContent=rows.length?"5 records loaded from the screenshots you provided. Sample/reference data — not live server data.":"No local sample found. Live KNEST API connection is not configured.";
+ const report=$("rUnitHistory");
+ if(report)report.innerHTML=rows.length?'<table><thead><tr><th>S No.</th><th>Date</th><th>Voucher No.</th><th>IPO</th><th>Block</th><th>User</th><th>Unit</th></tr></thead><tbody>'+rows.map(r=>"<tr>"+[r.no,r.date,r.voucher,r.ipo,r.block,r.user,r.unit].map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("")+'</tbody></table>':"No barcode history loaded.";
+ if(rows.length){
+  $("stickerBarcode").value=barcode;
+  $("stickerIpo").value=rows[0].ipo;
+  $("stickerFloor").value="3RD-FL";
+  $("stickerLocation").value="P2";
+  $("ipo").value=rows[0].ipo;
+  render();
+ }
+}
+$("showUnitHistory")?.addEventListener("click",renderUnitHistory);
+$("unitLookupBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter")renderUnitHistory()});
+
 function download(n,t,c){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 $("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),report:{reportNo:val("reportNo"),preparedBy:val("preparedBy"),checkedBy:val("checkedBy"),approvedBy:val("approvedBy"),reportDate:val("reportDate"),partStatus:val("partStatus"),remarks:val("reportRemarks")},files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
 $("downloadModel").onclick=()=>download("KNEST_Illustrative_3D_Preview.svg","image/svg+xml",$("modelView").innerHTML);
