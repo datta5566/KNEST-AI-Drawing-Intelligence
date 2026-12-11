@@ -315,7 +315,7 @@ function stopStickerCamera(){
  const v=$("stickerVideo");if(v){v.pause();v.srcObject=null;v.style.display="none";}
 }
 function applyDecodedSticker(value,format){
- if(/^\\d{6,}$/.test(value)){ $("stickerBarcode").value=value; $("unitLookupBarcode").value=value; }
+ if(/^\d{6,}$/.test(String(value).trim())){ $("stickerBarcode").value=String(value).trim(); $("unitLookupBarcode").value=String(value).trim(); if(typeof renderUnitHistory==="function")renderUnitHistory(); }
  $("scanStatus").textContent="Barcode scanned: "+value+". Reading the printed sticker details…";
  render();
 }
@@ -377,9 +377,16 @@ function renderUnitHistory(){
   if(typeof render==="function")render();
  }
 }
-$("stickerBarcode")?.addEventListener("input",()=>{if($("unitLookupBarcode"))$("unitLookupBarcode").value=$("stickerBarcode").value;});
+function syncBarcodeToHistory(){
+ const v=String($("stickerBarcode")?.value||"").trim();
+ if($("unitLookupBarcode"))$("unitLookupBarcode").value=v;
+}
+$("stickerBarcode")?.addEventListener("input",syncBarcodeToHistory);
+$("stickerBarcode")?.addEventListener("change",()=>{syncBarcodeToHistory();renderUnitHistory();});
 $("showUnitHistory")?.addEventListener("click",renderUnitHistory);
-$("unitLookupBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter")renderUnitHistory()});
+$("unitLookupBarcode")?.addEventListener("input",()=>{const v=$("unitLookupBarcode").value.trim();if($("stickerBarcode"))$("stickerBarcode").value=v;});
+$("unitLookupBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();renderUnitHistory();}});
+
 
 function download(n,t,c){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 $("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),report:{reportNo:val("reportNo"),preparedBy:val("preparedBy"),checkedBy:val("checkedBy"),approvedBy:val("approvedBy"),reportDate:val("reportDate"),partStatus:val("partStatus"),remarks:val("reportRemarks")},files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
