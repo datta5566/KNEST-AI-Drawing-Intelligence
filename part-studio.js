@@ -219,6 +219,25 @@ function stickerData(){
   duplicate:val("stickerDuplicate"), otherCode:val("stickerOtherCode"), raw:val("stickerRaw")
  };
 }
+function updateFullReport(){
+ const p=data(),st=stickerData(),get=id=>$(id)?.value?.trim()||"—";
+ const put=(id,v)=>{const el=$(id);if(el)el.textContent=v||"—";};
+ const date=get("reportDate")==="—"?new Date().toLocaleDateString("en-IN"):get("reportDate");
+ const values={rReportNo:get("reportNo"),rDate:date,rRevision:p.revision,rProject:st.project||p.project,rUnit:p.unit,rFloor:st.floor,rLocation:st.location,rPartCode:st.partCode||p.partNo,rPartName:p.partName,rWidth:p.width,rLength:p.length,rThickness:p.thickness,rIpo:st.ipo||p.ipo,rBarcode:st.barcode,rDrawing:p.drawingNo,rDuplicate:st.duplicate,rOtherCode:st.otherCode,rStatus:get("partStatus"),rRemarks:get("reportRemarks"),rPrepared:get("preparedBy"),rChecked:get("checkedBy"),rApproved:get("approvedBy"),rBarcodeText:st.barcode};
+ Object.entries(values).forEach(([id,v])=>put(id,v));
+ const drawing=$("rDrawingPreview"),source=$("sourcePreview");
+ if(drawing){
+  const canvas=source?.querySelector("canvas"),img=source?.querySelector("img"),svg=source?.querySelector("svg");
+  if(canvas){const c=document.createElement("canvas");c.width=canvas.width;c.height=canvas.height;c.getContext("2d").drawImage(canvas,0,0);drawing.replaceChildren(c);}
+  else if(img){const copy=img.cloneNode();drawing.replaceChildren(copy);}
+  else if(svg){drawing.innerHTML=svg.outerHTML;}
+  else drawing.textContent="Upload PDF drawing to include preview.";
+ }
+ const modelBox=$("rModelPreview");if(modelBox)modelBox.innerHTML=$("modelView")?.innerHTML||"3D preview not available.";
+ const barcode=st.barcode||"";
+ const svg=$("reportBarcode");if(svg){svg.innerHTML="";if(barcode&&window.JsBarcode){try{JsBarcode(svg,barcode,{format:"CODE128",displayValue:false,margin:2,height:48});}catch(e){svg.outerHTML='<span>Barcode format not supported</span>';}}else svg.outerHTML='<span>Barcode not entered</span>';}
+ const qr=$("reportQr");if(qr){qr.innerHTML="";if(barcode&&window.QRCode){new QRCode(qr,{text:barcode,width:110,height:110});}else qr.textContent=barcode?"QR library unavailable":"Barcode required for QR";}
+}
 function render(){
  const p=data(), st=stickerData();
  const put=(id,v)=>{const el=$(id);if(el)el.textContent=v||"—";};
@@ -239,6 +258,7 @@ function render(){
  '<hr><p><b>Scanned / entered text:</b><br>'+esc(st.raw||"—")+'</p>'+
  '<p style="font-size:11px;color:#555">Report generated: '+new Date().toLocaleString()+'</p>';
  model();
+ updateFullReport();
 }
 
 $("updateModel").onclick=render;fields.forEach(k=>$(k).addEventListener("input",render));
@@ -289,6 +309,8 @@ $("startStickerScan").onclick=async()=>{
 $("stopStickerScan").onclick=stopStickerCamera;
 $("stickerPartCode").addEventListener("input",()=>{parseStickerPartCode();render()});
 ["stickerBarcode","stickerIpo","stickerProject","stickerFloor","stickerLocation","stickerDuplicate","stickerOtherCode","stickerRaw"].forEach(id=>$(id).addEventListener("input",render));
+["reportNo","preparedBy","checkedBy","approvedBy","reportDate","partStatus","reportRemarks"].forEach(id=>$(id).addEventListener("input",updateFullReport));
+$("partStatus").addEventListener("change",updateFullReport);
 
 function download(n,t,c){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 $("exportRecord").onclick=()=>download("KNEST_Part_Record.json","application/json",JSON.stringify({...data(),sticker:stickerData(),files:selectedFiles.map(f=>f.name),createdAt:new Date().toISOString()},null,2));
