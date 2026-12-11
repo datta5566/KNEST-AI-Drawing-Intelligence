@@ -315,7 +315,7 @@ function stopStickerCamera(){
  const v=$("stickerVideo");if(v){v.pause();v.srcObject=null;v.style.display="none";}
 }
 function applyDecodedSticker(value,format){
- if(/^\\d{6,}$/.test(value)) $("stickerBarcode").value=value;
+ if(/^\\d{6,}$/.test(value)){ $("stickerBarcode").value=value; $("unitLookupBarcode").value=value; }
  $("scanStatus").textContent="Barcode scanned: "+value+". Reading the printed sticker details…";
  render();
 }
@@ -369,14 +369,15 @@ function renderUnitHistory(){
  const report=$("rUnitHistory");
  if(report)report.innerHTML=rows.length?'<table><thead><tr><th>S No.</th><th>Date</th><th>Voucher No.</th><th>IPO</th><th>Block</th><th>User</th><th>Unit</th></tr></thead><tbody>'+rows.map(r=>"<tr>"+[r.no,r.date,r.voucher,r.ipo,r.block,r.user,r.unit].map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("")+'</tbody></table>':"No barcode history loaded.";
  if(rows.length){
-  $("stickerBarcode").value=barcode;
-  $("stickerIpo").value=rows[0].ipo;
-  $("stickerFloor").value="3RD-FL";
-  $("stickerLocation").value="P2";
-  $("ipo").value=rows[0].ipo;
-  render();
+  if($("stickerBarcode"))$("stickerBarcode").value=barcode;
+  if($("stickerIpo"))$("stickerIpo").value=rows[0].ipo;
+  if($("stickerFloor"))$("stickerFloor").value=rows[0].block.split(" ")[0];
+  if($("stickerLocation"))$("stickerLocation").value=rows[0].block.split(" ").slice(1).join(" ");
+  if($("ipo"))$("ipo").value=rows[0].ipo;
+  if(typeof render==="function")render();
  }
 }
+$("stickerBarcode")?.addEventListener("input",()=>{if($("unitLookupBarcode"))$("unitLookupBarcode").value=$("stickerBarcode").value;});
 $("showUnitHistory")?.addEventListener("click",renderUnitHistory);
 $("unitLookupBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter")renderUnitHistory()});
 
