@@ -205,12 +205,54 @@ function model(){
 function parseStickerPartCode(){
  const code=val("stickerPartCode");
  if(!code)return;
- const nums=[...code.matchAll(/\\{\\s*(\\d{1,4})\\s*\\}/g)].map(m=>m[1]);
- if(nums.length>=2){$("width").value=nums[0];$("length").value=nums[nums.length-1];}
- const tokens=code.replace(/[{}()]/g," ").split(/[-_\\s]+/).filter(Boolean);
- const name=tokens.find((x,i)=>i>0&&/[A-Za-z]/.test(x)&&!/^S=?\\d+$/i.test(x)&&!/^\\d+$/.test(x));
+ const cleaned=code.toUpperCase().replace(/[–—]/g,"-");
+ const widthMatch=cleaned.match(/^\\s*\\{?\\s*(\\d{1,4})\\s*\\}?\\s*-/);
+ const lengthMatches=[...cleaned.matchAll(/(?:^|[-{}\\s])\\{?\\s*(\\d{1,4})\\s*\\}?(?=$|[-}\\s])/g)];
+ if(widthMatch)$("width").value=widthMatch[1];
+ // Last numeric segment is the part length; S=2500 / S-2500 is deliberately excluded.
+ const validLengths=lengthMatches.map(m=>m[1]).filter((n,i)=>!(i>0&&/S\\s*[=-]\\s*\\d+/i.test(cleaned.slice(Math.max(0,m.index-8),m.index+12))));
+ if(validLengths.length)$("length").value=validLengths[validLengths.length-1];
+ const tokens=cleaned.replace(/[{}()]/g," ").split(/[-_\\s]+/).filter(Boolean);
+ const name=tokens.find((x,i)=>i>0&&/[A-Z]/.test(x)&&!/^S=?\\d+$/i.test(x)&&!/^\\d+$/.test(x));
  if(name)$("partName").value=name;
  $("partNo").value=code;
+}
+function parseStickerOcrText(text){
+ const raw=String(text||"").replace(/\\r/g,"\\n");
+ $("stickerRaw").value=raw.trim();
+ const flat=raw.toUpperCase().replace(/[–—]/g,"-").replace(/\\s+/g," ");
+ const labelled=(label,pattern)=>{const m=flat.match(new RegExp(label+"\\\\s*[:#=-]?\\\\s*("+pattern+")","i"));return m?.[1]||""};
+ let ipo=labelled("IPO","\\\\d{4}");
+ if(!ipo){const m=flat.match(/\\bIPO\\s*[:#=-]?\\s*(\\d{4})\\b/i);ipo=m?.[1]||"";}
+ if(ipo)$("stickerIpo").value=ipo;
+ let project=labelled("PROJECT(?:\\\\s*(?:NO|NUMBER))?","S\\\\d{2}[A-Z0-9]{4,}(?:-\\\\d+)?");
+ if(!project){const m=flat.match(/\\bS\\d{2}[A-Z0-9]{4,}(?:-\\d+)?\\b/);project=m?.[0]||"";}
+ if(project)$("stickerProject").value=project;
+ let floor=flat.match(/\\b\\d{1,2}(?:ST|ND|RD|TH)[- ]?FL\\b/)?.[0]||"";
+ if(floor){floor=floor.replace(/\\s+/g,"-");$("stickerFloor").value=floor;}
+ let location=labelled("(?:LOCATION|LOC)","[A-Z0-9-]+");
+ if(!location){const m=flat.match(/\\b(?:\\d{1,2}(?:ST|ND|RD|TH)[- ]?FL)\\s+(P\\d+|UT\\d+)\\b/);location=m?.[1]||"";}
+ if(location)$("stickerLocation").value=location;
+ const duplicate=flat.match(/\\bDUP(?:LICATE)?\\s*[:#-]?\\s*\\d+\\b/)?.[0]||"";
+ if(duplicate)$("stickerDuplicate").value=duplicate;
+ const other=flat.match(/\\(\\s*S\\s*[=-]\\s*\\d+\\s*\\)|\\bRK\\s*\\d+\\b/)?.[0]||"";
+ if(other)$("stickerOtherCode").value=other.replace(/[()\\s]/g,"");
+ // Part-code rule: width first, name immediately after it, last 1–4 digit numeric segment is length.
+ const codeLine=raw.split("\\n").map(x=>x.trim()).find(x=>/\\{?\\d{1,4}\\}?\\s*[-–]\\s*[A-Z]/i.test(x)&&/\\d{1,4}\\}?\\s*$/.test(x));
+ if(codeLine){
+  $("stickerPartCode").value=codeLine.replace(/[–—]/g,"-");
+  parseStickerPartCode();
+ }
+ render();
+}
+async function readStickerText(canvas){
+ if(!window.Tesseract){$("scanStatus").textContent="Barcode scan हुआ, लेकिन OCR library load नहीं हुई। Printed fields manually भरें।";return;}
+ $("scanStatus").textContent="Barcode मिला। अब sticker का printed text पढ़ रहे हैं…";
+ try{
+  const result=await Tesseract.recognize(canvas,"eng");
+  parseStickerOcrText(result.data.text||"");
+  $("scanStatus").textContent="Barcode और sticker text scan पूरा। सभी fields जाँचकर confirm करें।";
+ }catch(err){$("scanStatus").textContent="Barcode scan हुआ; printed text OCR नहीं पढ़ पाया। रोशनी/focus सुधारकर फिर scan करें या fields manually भरें.";}
 }
 function stickerData(){
  return {
@@ -273,21 +315,8 @@ function stopStickerCamera(){
  const v=$("stickerVideo");if(v){v.pause();v.srcObject=null;v.style.display="none";}
 }
 function applyDecodedSticker(value,format){
- $("stickerRaw").value=value;
- $("scanStatus").textContent="Scanned "+format+": "+value;
  if(/^\\d{6,}$/.test(value)) $("stickerBarcode").value=value;
- // If QR contains labeled fields, map only explicit key/value labels.
- const pairs=value.split(/[\\n;|,]+/).map(x=>x.trim()).filter(Boolean);
- for(const item of pairs){
-  const m=item.match(/^([^:=]+)[:=]\\s*(.+)$/);if(!m)continue;
-  const k=m[1].trim().toLowerCase(),v=m[2].trim();
-  if(/barcode|bar code/.test(k))$("stickerBarcode").value=v;
-  else if(/ipo/.test(k))$("stickerIpo").value=v;
-  else if(/project/.test(k))$("stickerProject").value=v;
-  else if(/floor/.test(k))$("stickerFloor").value=v;
-  else if(/location|loc/.test(k))$("stickerLocation").value=v;
-  else if(/part code|part name/.test(k))$("stickerPartCode").value=v;
- }
+ $("scanStatus").textContent="Barcode scanned: "+value+". Reading the printed sticker details…";
  render();
 }
 $("startStickerScan").onclick=async()=>{
@@ -301,7 +330,12 @@ $("startStickerScan").onclick=async()=>{
   $("scanStatus").textContent="Sticker camera चालू है। QR / Barcode को frame में रखें।";
   const tick=async()=>{
    if(!scanActive)return;
-   try{const codes=await detector.detect(video);if(codes.length){applyDecodedSticker(codes[0].rawValue,codes[0].format);stopStickerCamera();return;}}catch(e){}
+   try{const codes=await detector.detect(video);if(codes.length){
+    const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+    canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
+    applyDecodedSticker(codes[0].rawValue,codes[0].format);stopStickerCamera();
+    await readStickerText(canvas);return;
+   }}catch(e){}
    requestAnimationFrame(tick);
   };requestAnimationFrame(tick);
  }catch(e){$("scanStatus").textContent="Camera start नहीं हुआ: "+e.message+". Camera permission दें या sticker details manually भरें.";}
