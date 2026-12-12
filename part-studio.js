@@ -35,6 +35,23 @@ async function openDrawingForBarcode(barcode){
 $("saveDrawingMap")?.addEventListener("click",saveDrawingBarcodeLink);
 $("findDrawingMap")?.addEventListener("click",()=>openDrawingForBarcode(val("drawingMapBarcode")||val("stickerBarcode")));
 $("drawingMapBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();openDrawingForBarcode(val("drawingMapBarcode"));}});
+async function scanDrawingQrNow(){
+ try{
+  if(!("BarcodeDetector" in window)){ $("drawingQrStatus").textContent="QR scanner is not supported in this browser. Use sticker scanner below.";return; }
+  const formats=await BarcodeDetector.getSupportedFormats();
+  const wanted=["qr_code","code_128","code_39","ean_13","ean_8","itf","upc_a","upc_e"];
+  const supported=wanted.filter(x=>formats.includes(x));
+  if(!supported.length){$("drawingQrStatus").textContent="No supported QR/barcode formats found.";return;}
+  const detector=new BarcodeDetector({formats:supported});
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  let video=document.getElementById("drawingQrVideo");
+  if(!video){video=document.createElement("video");video.id="drawingQrVideo";video.playsInline=true;video.autoplay=true;video.style.cssText="display:block;width:100%;max-width:360px;margin-top:10px;border-radius:10px";$("drawingQrStatus").after(video);}
+  video.srcObject=stream;await video.play();$("drawingQrStatus").textContent="Camera ready — sticker QR/barcode ko frame mein rakhein.";
+  const stop=()=>{stream.getTracks().forEach(t=>t.stop());video.srcObject=null;};
+  const tick=async()=>{try{const codes=await detector.detect(video);if(codes.length){const raw=String(codes[0].rawValue||"").trim();stop();video.remove();const digits=raw.match(/\\d{6,}/g)||[];const code=digits.sort((a,b)=>b.length-a.length)[0]||raw;$("drawingQrStatus").textContent="Scanned: "+code+" — drawing lookup…";$("drawingMapBarcode").value=code;await openDrawingForBarcode(code);return;}}catch(e){}if(video.isConnected)requestAnimationFrame(tick);};requestAnimationFrame(tick);
+ }catch(e){$("drawingQrStatus").textContent="Camera start nahi hua: "+e.message;}
+}
+$("scanDrawingQr")?.addEventListener("click",scanDrawingQrNow);
 function dxfEntities(text){
   const lines=text.split(/\r?\n/), pairs=[];
   for(let i=0;i+1<lines.length;i+=2) pairs.push([lines[i].trim(),lines[i+1].trim()]);
