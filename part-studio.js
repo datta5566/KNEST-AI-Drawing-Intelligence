@@ -12,6 +12,29 @@ function clearPreviews(){
   $("sourcePreview").innerHTML="<span>Drawing preview will appear here.</span>";
   $("fileAnalysis").textContent="";
 }
+// Local KNESTFX-style barcode-to-drawing index. Drawing files remain on this device.
+const DRAWING_DB="knestDrawingIndex", DRAWING_STORE="barcodeDrawings";
+function openDrawingDb(){return new Promise((resolve,reject)=>{if(!("indexedDB" in window)){reject(new Error("Local file storage is not supported."));return;}const req=indexedDB.open(DRAWING_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(DRAWING_STORE))req.result.createObjectStore(DRAWING_STORE,{keyPath:"barcode"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function saveDrawingBarcodeLink(){
+ const barcode=(val("drawingMapBarcode")||val("stickerBarcode")).trim();
+ const file=selectedFiles.find(f=>/\\.(pdf|png|jpe?g)$/i.test(f.name));
+ if(!barcode){$("drawingMapStatus").textContent="Barcode enter ya scan karein.";return;}
+ if(!file){$("drawingMapStatus").textContent="Pehle Drawing Input mein PDF/JPG/PNG select karein.";return;}
+ try{const db=await openDrawingDb();await new Promise((resolve,reject)=>{const tx=db.transaction(DRAWING_STORE,"readwrite");tx.objectStore(DRAWING_STORE).put({barcode,name:file.name,type:file.type||"application/pdf",blob:file});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();$("drawingMapStatus").textContent="Saved: "+barcode+" → "+file.name;}catch(e){$("drawingMapStatus").textContent="Save failed: "+e.message;}
+}
+async function openDrawingForBarcode(barcode){
+ const code=String(barcode||"").trim();if(!code)return false;
+ $("drawingMapBarcode").value=code;
+ try{const db=await openDrawingDb();const item=await new Promise((resolve,reject)=>{const tx=db.transaction(DRAWING_STORE,"readonly");const req=tx.objectStore(DRAWING_STORE).get(code);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();
+ if(!item){$("drawingMapStatus").textContent="Barcode "+code+" ke liye drawing link nahi mila. Drawing upload karke Save Drawing Link karein.";return false;}
+ const url=URL.createObjectURL(item.blob);fileUrls.push(url);
+ if((item.type||"").includes("pdf")||/\\.pdf$/i.test(item.name))await showPdfDrawing(await item.blob.arrayBuffer(),url);else $("sourcePreview").innerHTML='<img alt="Drawing linked to barcode" src="'+url+'">';
+ $("drawingMapStatus").textContent="Drawing opened: "+item.name+" (Barcode "+code+")";return true;
+ }catch(e){$("drawingMapStatus").textContent="Drawing open nahi hui: "+e.message;return false;}
+}
+$("saveDrawingMap")?.addEventListener("click",saveDrawingBarcodeLink);
+$("findDrawingMap")?.addEventListener("click",()=>openDrawingForBarcode(val("drawingMapBarcode")||val("stickerBarcode")));
+$("drawingMapBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();openDrawingForBarcode(val("drawingMapBarcode"));}});
 function dxfEntities(text){
   const lines=text.split(/\r?\n/), pairs=[];
   for(let i=0;i+1<lines.length;i+=2) pairs.push([lines[i].trim(),lines[i+1].trim()]);
@@ -316,8 +339,9 @@ function stopStickerCamera(){
 }
 function applyDecodedSticker(value,format){
  if(/^\d{6,}$/.test(String(value).trim())){ $("stickerBarcode").value=String(value).trim(); $("unitLookupBarcode").value=String(value).trim(); if(typeof renderUnitHistory==="function")renderUnitHistory(); }
- $("scanStatus").textContent="Barcode scanned: "+value+". Reading the printed sticker details…";
+ $("drawingMapBarcode").value=String(value).trim(); $("scanStatus").textContent="Barcode scanned: "+value+". Looking for linked drawing…";
  render();
+ if(/^\\d{6,}$/.test(String(value).trim()))openDrawingForBarcode(String(value).trim());
 }
 $("startStickerScan").onclick=async()=>{
  try{
