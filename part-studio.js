@@ -339,8 +339,8 @@ function stopStickerCamera(){
 }
 function applyDecodedSticker(value,format){
  const raw=String(value||"").trim();
- const exact=raw.match(/^\\d{6,}$/)?.[0];
- const candidates=raw.match(/\\d{6,}/g)||[];
+ const exact=raw.match(/^\d{6,}$/)?.[0];
+ const candidates=raw.match(/\d{6,}/g)||[];
  const barcode=exact||candidates.sort((a,b)=>b.length-a.length)[0]||"";
  if(barcode){
   $("stickerBarcode").value=barcode;
