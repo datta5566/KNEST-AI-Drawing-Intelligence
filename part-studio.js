@@ -35,21 +35,52 @@ async function openDrawingForBarcode(barcode){
 $("saveDrawingMap")?.addEventListener("click",saveDrawingBarcodeLink);
 $("findDrawingMap")?.addEventListener("click",()=>openDrawingForBarcode(val("drawingMapBarcode")||val("stickerBarcode")));
 $("drawingMapBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();openDrawingForBarcode(val("drawingMapBarcode"));}});
+let drawingQrStream=null, drawingQrReader=null;
 async function scanDrawingQrNow(){
+ const status=$("drawingQrStatus"),button=$("scanDrawingQr");
+ button.disabled=true;
+ status.textContent="Camera permission maang rahe hain…";
+ let video=$("drawingQrVideo");
+ if(!video){video=document.createElement("video");video.id="drawingQrVideo";video.playsInline=true;video.setAttribute("playsinline","");video.muted=true;video.autoplay=true;video.style.cssText="display:block;width:100%;max-width:420px;min-height:220px;object-fit:cover;background:#000;margin-top:10px;border-radius:10px";status.after(video);}
+ video.style.display="block";
+ const finish=async(raw)=>{
+  if(!raw)return;
+  if(drawingQrStream){drawingQrStream.getTracks().forEach(t=>t.stop());drawingQrStream=null;}
+  if(drawingQrReader){try{drawingQrReader.reset();}catch(e){}drawingQrReader=null;}
+  video.pause();video.srcObject=null;video.style.display="none";button.disabled=false;
+  const digits=String(raw).trim().match(/\d{6,}/g)||[];
+  const code=digits.sort((a,b)=>b.length-a.length)[0]||String(raw).trim();
+  status.textContent="Scan complete: "+code+" — drawing lookup…";
+  $("drawingMapBarcode").value=code;
+  await openDrawingForBarcode(code);
+ };
  try{
-  if(!("BarcodeDetector" in window)){ $("drawingQrStatus").textContent="QR scanner is not supported in this browser. Use sticker scanner below.";return; }
-  const formats=await BarcodeDetector.getSupportedFormats();
-  const wanted=["qr_code","code_128","code_39","ean_13","ean_8","itf","upc_a","upc_e"];
-  const supported=wanted.filter(x=>formats.includes(x));
-  if(!supported.length){$("drawingQrStatus").textContent="No supported QR/barcode formats found.";return;}
-  const detector=new BarcodeDetector({formats:supported});
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-  let video=document.getElementById("drawingQrVideo");
-  if(!video){video=document.createElement("video");video.id="drawingQrVideo";video.playsInline=true;video.autoplay=true;video.style.cssText="display:block;width:100%;max-width:360px;margin-top:10px;border-radius:10px";$("drawingQrStatus").after(video);}
-  video.srcObject=stream;await video.play();$("drawingQrStatus").textContent="Camera ready — sticker QR/barcode ko frame mein rakhein.";
-  const stop=()=>{stream.getTracks().forEach(t=>t.stop());video.srcObject=null;};
-  const tick=async()=>{try{const codes=await detector.detect(video);if(codes.length){const raw=String(codes[0].rawValue||"").trim();stop();video.remove();const digits=raw.match(/\\d{6,}/g)||[];const code=digits.sort((a,b)=>b.length-a.length)[0]||raw;$("drawingQrStatus").textContent="Scanned: "+code+" — drawing lookup…";$("drawingMapBarcode").value=code;await openDrawingForBarcode(code);return;}}catch(e){}if(video.isConnected)requestAnimationFrame(tick);};requestAnimationFrame(tick);
- }catch(e){$("drawingQrStatus").textContent="Camera start nahi hua: "+e.message;}
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("Camera API unavailable. Chrome browser mein HTTPS link kholen.");
+  drawingQrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  video.srcObject=drawingQrStream;await video.play();
+  status.textContent="Camera ON — sticker ka QR/barcode camera ke saamne rakhein.";
+  if("BarcodeDetector" in window){
+   const formats=await BarcodeDetector.getSupportedFormats();
+   const wanted=["qr_code","code_128","code_39","ean_13","ean_8","itf","upc_a","upc_e"];
+   const supported=wanted.filter(x=>formats.includes(x));
+   if(supported.length){
+    const detector=new BarcodeDetector({formats:supported});
+    const tick=async()=>{if(!drawingQrStream)return;try{const found=await detector.detect(video);if(found.length){await finish(found[0].rawValue);return;}}catch(e){}if(drawingQrStream)requestAnimationFrame(tick);};
+    requestAnimationFrame(tick);return;
+   }
+  }
+  status.textContent="Camera ON — compatible scanner load ho raha hai…";
+  if(!window.ZXingBrowser){
+   await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js";s.onload=resolve;s.onerror=()=>reject(new Error("Scanner library load nahi hui. Internet connection check karein."));document.head.appendChild(s);});
+  }
+  if(!window.ZXingBrowser?.BrowserMultiFormatReader)throw new Error("Is browser mein QR scanner start nahi ho paya. Chrome update karke try karein.");
+  drawingQrReader=new ZXingBrowser.BrowserMultiFormatReader();
+  drawingQrReader.decodeFromVideoElement(video,(result,err)=>{if(result)finish(result.getText());});
+ }catch(e){
+  if(drawingQrStream){drawingQrStream.getTracks().forEach(t=>t.stop());drawingQrStream=null;}
+  video.pause();video.srcObject=null;video.style.display="none";button.disabled=false;
+  status.textContent="Scanner start nahi hua: "+e.message+" Camera permission allow karein aur HTTPS par Chrome mein kholen.";
+ }
 }
 $("scanDrawingQr")?.addEventListener("click",scanDrawingQrNow);
 function dxfEntities(text){
