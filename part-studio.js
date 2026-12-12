@@ -341,7 +341,7 @@ function applyDecodedSticker(value,format){
  if(/^\d{6,}$/.test(String(value).trim())){ $("stickerBarcode").value=String(value).trim(); $("unitLookupBarcode").value=String(value).trim(); if(typeof renderUnitHistory==="function")renderUnitHistory(); }
  $("drawingMapBarcode").value=String(value).trim(); $("scanStatus").textContent="Barcode scanned: "+value+". Looking for linked drawing…";
  render();
- if(/^\\d{6,}$/.test(String(value).trim()))openDrawingForBarcode(String(value).trim());
+ if(/^\d{6,}$/.test(String(value).trim()))openDrawingForBarcode(String(value).trim());
 }
 $("startStickerScan").onclick=async()=>{
  try{
