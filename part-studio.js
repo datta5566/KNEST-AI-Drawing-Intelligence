@@ -338,10 +338,23 @@ function stopStickerCamera(){
  const v=$("stickerVideo");if(v){v.pause();v.srcObject=null;v.style.display="none";}
 }
 function applyDecodedSticker(value,format){
- if(/^\d{6,}$/.test(String(value).trim())){ $("stickerBarcode").value=String(value).trim(); $("unitLookupBarcode").value=String(value).trim(); if(typeof renderUnitHistory==="function")renderUnitHistory(); }
- $("drawingMapBarcode").value=String(value).trim(); $("scanStatus").textContent="Barcode scanned: "+value+". Looking for linked drawing…";
- render();
- if(/^\d{6,}$/.test(String(value).trim()))openDrawingForBarcode(String(value).trim());
+ const raw=String(value||"").trim();
+ const exact=raw.match(/^\\d{6,}$/)?.[0];
+ const candidates=raw.match(/\\d{6,}/g)||[];
+ const barcode=exact||candidates.sort((a,b)=>b.length-a.length)[0]||"";
+ if(barcode){
+  $("stickerBarcode").value=barcode;
+  $("unitLookupBarcode").value=barcode;
+  $("drawingMapBarcode").value=barcode;
+  if(typeof renderUnitHistory==="function")renderUnitHistory();
+  $("scanStatus").textContent="Barcode detected: "+barcode+". Linked drawing खोज रहे हैं…";
+  render();
+  openDrawingForBarcode(barcode);
+ }else{
+  $("drawingMapBarcode").value=raw;
+  $("scanStatus").textContent="QR/Text मिला, लेकिन इसमें 6 या अधिक अंकों का barcode नहीं मिला: "+raw+". Sticker पर छपा barcode number manually डालें।";
+  render();
+ }
 }
 $("startStickerScan").onclick=async()=>{
  try{
@@ -357,7 +370,7 @@ $("startStickerScan").onclick=async()=>{
    try{const codes=await detector.detect(video);if(codes.length){
     const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;
     canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
-    applyDecodedSticker(codes[0].rawValue,codes[0].format);stopStickerCamera();
+    const picked=codes.find(c=>/^\\d{6,}$/.test(String(c.rawValue||"").trim()))||codes.find(c=>/\\d{6,}/.test(String(c.rawValue||"")))||codes[0]; applyDecodedSticker(picked.rawValue,picked.format);stopStickerCamera();
     await readStickerText(canvas);return;
    }}catch(e){}
    requestAnimationFrame(tick);
