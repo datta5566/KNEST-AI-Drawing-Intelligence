@@ -32,6 +32,68 @@ async function openDrawingForBarcode(barcode){
  $("drawingMapStatus").textContent="Drawing opened: "+item.name+" (Barcode "+code+")";return true;
  }catch(e){$("drawingMapStatus").textContent="Drawing open nahi hui: "+e.message;return false;}
 }
+
+const SMART_DRAWING_INDEX="knestSmartDrawingIndexV1";
+function smartNorm(v){return String(v||"").trim().toUpperCase().replace(/\\s+/g,"");}
+function smartFields(){
+ return {
+  year:val("searchYear"), project:val("searchProject"), partName:val("searchPartName"),
+  sSize:val("searchSSize"), length:val("searchLength"), partNumber:val("searchPartNumber")
+ };
+}
+function captureSmartFields(){
+ const code=val("stickerPartCode").toUpperCase();
+ const raw=val("stickerRaw").toUpperCase();
+ const project=val("stickerProject")||((raw.match(/\\bS\\d{2}[A-Z0-9-]+\\b/)||[])[0]||"");
+ const year=(project.match(/^S\\d{2}/)||[])[0]||"";
+ const partName=val("partName")||((code.match(/\\d+\\s*[-_]\\s*([A-Z]+)/)||[])[1]||"");
+ const sSize=val("stickerOtherCode").match(/S\\s*[=:-]\\s*(\\d+)/i)?.[1]||((raw.match(/\\bS\\s*[=:-]\\s*(\\d+)/i)||[])[1]||"");
+ const length=val("length")||((code.match(/[-_]\\s*\\{?(\\d{2,4})\\}?\\s*$/)||[])[1]||"");
+ const partNumber=val("partNo")||((raw.match(/\\b\\d{4,8}\\b/)||[])[0]||"");
+ return {year,project,partName,sSize,length,partNumber};
+}
+async function saveDrawingBarcodeLink(){
+ const barcode=(val("drawingMapBarcode")||val("stickerBarcode")).trim();
+ const file=selectedFiles.find(f=>/\\.(pdf|png|jpe?g)$/i.test(f.name));
+ if(!barcode){$("drawingMapStatus").textContent="Barcode enter ya scan karein.";return;}
+ if(!file){$("drawingMapStatus").textContent="Pehle Drawing Input mein PDF/JPG/PNG select karein.";return;}
+ try{
+  const db=await openDrawingDb();
+  await new Promise((resolve,reject)=>{const tx=db.transaction(DRAWING_STORE,"readwrite");tx.objectStore(DRAWING_STORE).put({barcode,name:file.name,type:file.type||"application/pdf",blob:file});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  db.close();
+  const index=JSON.parse(localStorage.getItem(SMART_DRAWING_INDEX)||"[]").filter(x=>x.barcode!==barcode);
+  index.unshift({barcode,name:file.name,...captureSmartFields(),savedAt:new Date().toISOString()});
+  localStorage.setItem(SMART_DRAWING_INDEX,JSON.stringify(index));
+  $("drawingMapStatus").textContent="Saved locally: "+barcode+" → "+file.name;
+  $("smartDrawingStatus").textContent="Drawing metadata saved on this browser.";
+ }catch(e){$("drawingMapStatus").textContent="Save failed: "+e.message;}
+}
+function fillSmartSearchFromSticker(){
+ const d=captureSmartFields();
+ $("searchYear").value=d.year;$("searchProject").value=d.project;$("searchPartName").value=d.partName;
+ $("searchSSize").value=d.sSize;$("searchLength").value=d.length;$("searchPartNumber").value=d.partNumber;
+ $("smartDrawingStatus").textContent="Sticker details filled. Press Search Drawings.";
+}
+async function searchSmartDrawings(){
+ const q=smartFields(), keys=Object.keys(q).filter(k=>q[k]);
+ if(!keys.length){$("smartDrawingStatus").textContent="कम से कम एक search field भरें.";return;}
+ const rows=JSON.parse(localStorage.getItem(SMART_DRAWING_INDEX)||"[]");
+ const matches=rows.filter(row=>keys.every(k=>smartNorm(row[k])===smartNorm(q[k])));
+ const host=$("smartDrawingResults");host.innerHTML="";
+ if(!matches.length){$("smartDrawingStatus").textContent="कोई matching locally linked drawing नहीं मिली. पहले PDF चुनकर barcode के साथ Save Drawing Link करें. KNESTFS live server/API अभी connected नहीं है.";return;}
+ $("smartDrawingStatus").textContent=matches.length+" matching local drawing(s) found.";
+ matches.forEach(row=>{
+  const item=document.createElement("div");item.style.cssText="padding:10px;margin:8px 0;border:1px solid #45536a;border-radius:6px";
+  const detail=[row.year,row.project,row.partName,"S="+row.sSize,"L="+row.length,"Part "+row.partNumber].filter(Boolean).join(" · ");
+  const title=document.createElement("b");title.textContent=row.name+" — "+detail;
+  const open=document.createElement("button");open.type="button";open.className="secondary";open.textContent="Open Drawing";open.style.marginLeft="8px";
+  open.addEventListener("click",()=>openDrawingForBarcode(row.barcode));
+  item.append(title,open);host.append(item);
+ });
+}
+$("smartDrawingFind")?.addEventListener("click",searchSmartDrawings);
+$("smartDrawingUseSticker")?.addEventListener("click",fillSmartSearchFromSticker);
+
 $("saveDrawingMap")?.addEventListener("click",saveDrawingBarcodeLink);
 $("findDrawingMap")?.addEventListener("click",()=>openDrawingForBarcode(val("drawingMapBarcode")||val("stickerBarcode")));
 $("drawingMapBarcode")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();openDrawingForBarcode(val("drawingMapBarcode"));}});
